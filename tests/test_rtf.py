@@ -282,6 +282,13 @@ check("rtf table", not pw.bad and not pw.stack and ws.count("<tr>") == 2 and ws.
       "td" not in pw.fmt("after")[0], ws)
 check("rtf link", '<a href="http://x.org/y">' in ws and "a" in pw.fmt("go")[0] and "a" not in pw.fmt("local")[0], ws)
 
+# "Copy Image" HTML has no text; real content does.
+for html, want in (('<meta http-equiv="content-type" content="text/html; charset=utf-8">'
+                    '<img src="https://example.com/a.png" alt="A picture">', 0),
+                   ("<p> \n <br> </p>", 0), ("<p>x</p>", 1), ("<td>ab</td>", 2)):
+	got, err = conv("-t", html.encode())
+	check("text length %r" % html[:40], got is not None and int(got) == want, (got, err))
+
 # --- RTF -> HTML -------------------------------------------------------------
 
 word6 = (r"{\rtf1\ansi \deff4\deflang1033{\fonttbl{\f4\froman\fcharset0\fprq2 Times New Roman;}"

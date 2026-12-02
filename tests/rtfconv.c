@@ -1,6 +1,7 @@
 /*
- * Test harness: rtfconv -r|-h IN OUT -- runs html_to_rtf (-r) or
- * rtf_to_html (-h) with code page 1252.  Built natively, used by
+ * Test harness: rtfconv -r|-h|-t IN OUT -- runs html_to_rtf (-r),
+ * rtf_to_html (-h) or html_text_length (-t, writes the count) with code
+ * page 1252.  Built natively, used by
  * tests/test_rtf.py.  Also builds as a 16-bit DOS program with Open Watcom
  * (huge buffers), to check the far-pointer code on large input.
  * Copyright (C) 2026 Leif Burrow
@@ -55,6 +56,24 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	to_rtf = !strcmp(argv[1], "-r");
+	if (!strcmp(argv[1], "-t")) {
+		long count;
+
+		fseek(f, 0, SEEK_END);
+		cb = ftell(f);
+		fseek(f, 0, SEEK_SET);
+		in = BIG_ALLOC(cb ? cb : 1);
+		if (!in || big_io(in, (uint32_t)cb, f, 0)) {
+			return 2;
+		}
+		fclose(f);
+		count = (long)html_text_length(in, (uint32_t)cb, hi);
+		f = fopen(argv[3], "w");
+		fprintf(f, "%ld", count);
+		fclose(f);
+		BIG_FREE(in);
+		return 0;
+	}
 	fseek(f, 0, SEEK_END);
 	cb = ftell(f);
 	fseek(f, 0, SEEK_SET);

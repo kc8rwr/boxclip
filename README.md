@@ -128,7 +128,9 @@ the way Guest Additions do on newer Windows:
   superscript/subscript, small caps and all caps, font names and sizes,
   text and background colour, links, headings, paragraphs with their
   indents, spacing and alignment, lists, and tables.  Images inside the
-  text don't (pictures copy separately), and characters outside the
+  text don't: the host's HTML only has their web addresses.  Copy a
+  picture on its own (Firefox's "Copy Image") to paste it -- VBCLIPW then
+  offers just the picture, not an empty RTF.  Characters outside the
   Windows code page become "?".  VBCLIPW writes only RTF that Word 2/6-era
   programs know, so older programs drop what they can't show instead of
   misreading it (a link shows as its text, for example).  Firefox only puts

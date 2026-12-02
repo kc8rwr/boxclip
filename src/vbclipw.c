@@ -295,10 +295,33 @@ static HGLOBAL render_host_rtf(void)
 static uint32_t g_host_formats;         /* formats we offered for the host */
 static uint32_t g_pending_formats;
 
+/* True if the host's HTML has text in it.  A browser's "Copy Image" offers
+ * the picture plus HTML that is only an <img> tag; offering RTF made from
+ * that would make word processors paste an empty RTF instead of the
+ * picture. */
+static BOOL host_html_has_text(void)
+{
+	wbuf_t b;
+	uint32_t needed = 0, n;
+
+	if (!g_connected || read_host(SHCL_FMT_HTML, &b, &needed) < 0) {
+		return FALSE;
+	}
+	n = html_text_length(b.p, needed > b.cb ? b.cb : needed, g_cp);
+	wbuf_free(&b);
+	return n != 0;
+}
+
 /* The host has new clipboard contents: own the Windows clipboard with
  * delayed rendering so nothing is transferred until someone pastes. */
 static void take_host(uint32_t formats)
 {
+	/* With a picture on offer, only offer RTF too if the HTML has text.
+	 * (This reads the HTML now rather than at paste time; it is small.) */
+	if ((formats & SHCL_FMT_HTML) && (formats & SHCL_FMT_BITMAP) &&
+	    !(g_cf_rtf && host_html_has_text())) {
+		formats &= ~SHCL_FMT_HTML;
+	}
 	if (!OpenClipboard(g_hwnd)) {
 		g_take_pending = TRUE;          /* someone has it open; retry */
 		g_pending_formats = formats;

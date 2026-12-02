@@ -41,6 +41,10 @@
 uint32_t html_to_rtf(const uint8_t RTF_HUGE *in, uint32_t cb, uint8_t RTF_HUGE *out,
                      const uint16_t *hi, uint16_t cp);
 
+/** Number of visible characters the HTML holds (0 for HTML that is only
+ *  an image, as browsers put on the clipboard with "Copy Image"). */
+uint32_t html_text_length(const uint8_t RTF_HUGE *in, uint32_t cb, const uint16_t *hi);
+
 /** RTF (code page table hi for \'hh and 8-bit text) to a UTF-8 HTML
  *  document.  @returns bytes written including the NUL, or the size needed. */
 uint32_t rtf_to_html(const uint8_t RTF_HUGE *in, uint32_t cb, uint8_t RTF_HUGE *out,

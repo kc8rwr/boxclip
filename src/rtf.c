@@ -493,6 +493,7 @@ static int pre_skip_nl;         /* drop a newline right after <pre> */
 
 static const uint16_t *g_hi;
 static int collecting;          /* first pass: gather colours, fonts, tables */
+static uint32_t g_textn;        /* visible characters written */
 
 static int in_pre(void)
 {
@@ -1514,6 +1515,7 @@ static void text_char(uint32_t c)
 	link_open();
 	sync_chars();
 	line_empty = 0;
+	g_textn++;
 
 	switch (c) {
 	case '\\': puts_("\\\\"); return;
@@ -2202,6 +2204,7 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 	/* Pass 2: write. */
 	o_p = out;
 	o_n = 0;
+	g_textn = 0;
 	html_reset(in, cb);
 
 	puts_("{\\rtf1\\ansi\\ansicpg");
@@ -2239,6 +2242,12 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 	puts_("}");
 	put('\0');
 	return o_n;
+}
+
+uint32_t html_text_length(const uint8_t H *in, uint32_t cb, const uint16_t *hi)
+{
+	html_to_rtf(in, cb, 0, hi, 1252);
+	return g_textn;
 }
 
 /* ============================================================ RTF -> HTML */
