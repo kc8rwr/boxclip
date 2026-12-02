@@ -122,8 +122,9 @@ at the bottom of the screen as an icon labelled VBCLIP; click it for:
   Copy files to host...    pick files; they go on the host clipboard.
                            Or drop files/folders from File Manager on
                            the icon (it then reads VBCLIP (files)).
-  Paste host files here... save the files copied on the host into a
-                           folder you pick
+  Paste host files here... shows the host's files (names, sizes, the DOS
+                           names they'll get) and saves them into a
+                           folder you pick; New Folder... makes one
   Connection status
   Close                    unload VBCLIPW
 

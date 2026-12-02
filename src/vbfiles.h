@@ -14,6 +14,12 @@
 #define FILES_NONE      1       /* nothing to do: no files on the host clipboard */
 #define FILES_ERROR     2
 
+/** Receiving: called for every item, before it is saved (or with list_only,
+ *  instead).  name is the host's name in item_cp, shortn the DOS name it
+ *  gets (fit: it is the same name), size 0 for folders. */
+typedef void (*vbf_item_fn)(const char *name, const char *shortn, int fit,
+                            int depth, int is_dir, uint32_t size);
+
 typedef struct {
 	const uint16_t *cp;     /* DOS code page table for names */
 	int list_only;          /* /L: list, don't save */
@@ -27,6 +33,8 @@ typedef struct {
 	                                           0 skip, -1 stop; 0 = overwrite */
 	uint32_t *formats;      /* in: host formats if known (0 = wait for the
 	                           report); out: the last report seen */
+	vbf_item_fn item;       /* see above; with quiet, nothing is printed */
+	const uint16_t *item_cp;    /* code page for item names (0 = cp) */
 } vbfiles_opts_t;
 
 /* --- on the caller's connection (opened with SHCL_GF_TRANSFERS) --- */

@@ -1181,6 +1181,177 @@ static void choose_files(void)
 
 /* ------------------------------------------------- files from the host */
 
+/* What the host offers, read before the folder picker opens: one row per
+ * top-level item, folders with the totals of what is inside. */
+#define MAX_ITEMS 48
+typedef struct {
+	char name[40];
+	char shortn[13];
+	BOOL fit, is_dir;
+	unsigned long files, bytes;
+} item_t;
+static item_t g_items[MAX_ITEMS];
+static unsigned g_nitems, g_more_items;
+
+static void on_item(const char *name, const char *shortn, int fit, int depth,
+                    int is_dir, uint32_t size)
+{
+	item_t *it;
+
+	if (depth == 0) {
+		if (g_nitems == MAX_ITEMS) {
+			g_more_items++;
+			return;
+		}
+		it = &g_items[g_nitems++];
+		strncpy(it->name, name, sizeof(it->name) - 1);
+		it->name[sizeof(it->name) - 1] = '\0';
+		strcpy(it->shortn, shortn);
+		it->fit = fit;
+		it->is_dir = is_dir;
+		it->files = is_dir ? 0 : 1;
+		it->bytes = size;
+	} else if (g_nitems && !g_more_items) {
+		it = &g_items[g_nitems - 1];    /* inside the last folder */
+		if (!is_dir) {
+			it->files++;
+			it->bytes += size;
+		}
+	}
+}
+
+/* "48,128 bytes", "312 KB", "3.4 MB" */
+static void fmt_size(char *out, unsigned long n)
+{
+	if (n < 100000UL) {
+		if (n >= 1000) {
+			sprintf(out, "%lu,%03lu bytes", n / 1000, n % 1000);
+		} else {
+			sprintf(out, "%lu bytes", n);
+		}
+	} else if (n < 10UL * 1024 * 1024) {
+		if (n < 1024UL * 1024) {
+			sprintf(out, "%lu KB", (n + 512) / 1024);
+		} else {
+			unsigned long t = (n / 1024 * 10 + 512) / 1024;
+
+			sprintf(out, "%lu.%lu MB", t / 10, t % 10);
+		}
+	} else {
+		sprintf(out, "%lu MB", (n + 512UL * 1024) / (1024UL * 1024));
+	}
+}
+
+static void fill_items(HWND dlg)
+{
+	static const int tabs[] = { 112, 172 };
+	unsigned long files = 0, bytes = 0;
+	char line[100], size[24];
+	unsigned i;
+
+	SendDlgItemMessage(dlg, IDC_ITEMS, LB_SETTABSTOPS, 2, (LPARAM)(LPINT)tabs);
+	for (i = 0; i < g_nitems; i++) {
+		item_t *it = &g_items[i];
+
+		fmt_size(size, it->bytes);
+		if (it->is_dir) {
+			sprintf(line, "%s\\\t%lu file%s, %s", it->name, it->files,
+			        it->files == 1 ? "" : "s", size);
+		} else {
+			sprintf(line, "%s\t%s", it->name, size);
+		}
+		if (!it->fit) {
+			strcat(line, "\t-> ");
+			strcat(line, it->shortn);
+		}
+		SendDlgItemMessage(dlg, IDC_ITEMS, LB_ADDSTRING, 0, (LPARAM)(LPSTR)line);
+		files += it->files;
+		bytes += it->bytes;
+	}
+	if (g_more_items) {
+		sprintf(line, "... and %u more", g_more_items);
+		SendDlgItemMessage(dlg, IDC_ITEMS, LB_ADDSTRING, 0, (LPARAM)(LPSTR)line);
+	}
+	fmt_size(size, bytes);
+	sprintf(line, "%u item%s: %lu file%s, %s%s", g_nitems + g_more_items,
+	        g_nitems + g_more_items == 1 ? "" : "s", files, files == 1 ? "" : "s", size,
+	        g_more_items ? " (shown items only)" : "");
+	SetDlgItemText(dlg, IDC_TOTAL, line);
+}
+
+/* A DOS 8.3 name with no characters DOS rejects. */
+static BOOL valid_dos_name(const char *s)
+{
+	const char *dot = strchr(s, '.');
+	size_t base = dot ? (size_t)(dot - s) : strlen(s);
+	const char *p;
+
+	if (base == 0 || base > 8 || (dot && (strlen(dot + 1) > 3 || strchr(dot + 1, '.')))) {
+		return FALSE;
+	}
+	for (p = s; *p; p++) {
+		if ((unsigned char)*p <= ' ' || strchr("\\/:*?\"<>|+=;,[]", *p)) {
+			return FALSE;
+		}
+	}
+	return !(dot && !dot[1]);
+}
+
+static char g_newname[16];
+
+BOOL FAR PASCAL __export NewDirDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+	(void)lp;
+	switch (msg) {
+	case WM_INITDIALOG:
+		SendDlgItemMessage(dlg, IDC_NAME, EM_LIMITTEXT, 12, 0);
+		return TRUE;
+	case WM_COMMAND:
+		if (wp == IDOK) {
+			GetDlgItemText(dlg, IDC_NAME, g_newname, sizeof(g_newname));
+			AnsiUpper(g_newname);
+			if (!valid_dos_name(g_newname)) {
+				MessageBox(dlg, "That isn't a valid DOS name.\n\n"
+				           "Use up to 8 letters or digits, optionally a dot and up to 3 more, "
+				           "with no spaces or \\ / : * ? \" < > | + = ; , [ ].",
+				           "New Folder", MB_OK | MB_ICONEXCLAMATION);
+				SetFocus(GetDlgItem(dlg, IDC_NAME));
+				return TRUE;
+			}
+			EndDialog(dlg, TRUE);
+			return TRUE;
+		}
+		if (wp == IDCANCEL) {
+			EndDialog(dlg, FALSE);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+/* "New Folder...": makes it in the folder shown and goes into it. */
+static void new_folder(HWND dlg)
+{
+	FARPROC proc = MakeProcInstance((FARPROC)NewDirDlgProc, g_inst);
+	int ok = DialogBox(g_inst, MAKEINTRESOURCE(DLG_NEWDIR), dlg, (DLGPROC)proc);
+	char oem[16], spec[24], msg[100];
+
+	FreeProcInstance(proc);
+	if (ok <= 0) {
+		return;
+	}
+	strcpy(oem, g_newname);
+	AnsiToOem(oem, oem);
+	if (mkdir(oem) != 0) {
+		sprintf(msg, "Couldn't create the folder %s.\n\nIt may already exist.", g_newname);
+		MessageBox(dlg, msg, "New Folder", MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+	sprintf(spec, "%s\\*.*", oem);
+	DlgDirList(dlg, spec, IDC_DIRS, IDC_PATH, DDL_DIRECTORY | DDL_DRIVES | DDL_EXCLUSIVE);
+}
+
 /* The folder picker: a list of folders and drives, File Manager style. */
 BOOL FAR PASCAL __export FolderDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -1189,6 +1360,7 @@ BOOL FAR PASCAL __export FolderDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 	(void)lp;
 	switch (msg) {
 	case WM_INITDIALOG:
+		fill_items(dlg);
 		strcpy(spec, "*.*");
 		DlgDirList(dlg, spec, IDC_DIRS, IDC_PATH, DDL_DIRECTORY | DDL_DRIVES | DDL_EXCLUSIVE);
 		return TRUE;
@@ -1203,6 +1375,9 @@ BOOL FAR PASCAL __export FolderDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 					           DDL_DIRECTORY | DDL_DRIVES | DDL_EXCLUSIVE);
 				}
 			}
+			return TRUE;
+		case IDC_NEWDIR:
+			new_folder(dlg);
 			return TRUE;
 		case IDOK:
 			/* DlgDirList made the shown folder the current one. */
@@ -1250,12 +1425,59 @@ static int confirm_replace(const char *dospath)
 	return r == IDYES ? 1 : r == IDNO ? 0 : -1;
 }
 
+/* A transfer talks to the host directly: stop the background wait and keep
+ * the timer out until end_busy(). */
+static void begin_busy(void)
+{
+	uint32_t msg = 0, arg = 0;
+	DWORD t0 = GetTickCount();
+
+	end_offer();
+	g_files_busy = TRUE;
+	g_files_cancel = 0;
+	shcl_wait_cancel(&g_s);
+	while (!shcl_wait_done(&g_s) && GetTickCount() - t0 < 2000) {
+	}
+	if (shcl_wait_done(&g_s)) {
+		shcl_wait_result(&g_s, &msg, &arg); /* a real message stays queued */
+	}
+	clear_messages();
+}
+
+static void end_busy(uint32_t formats)
+{
+	g_files_busy = FALSE;
+	if (formats != g_host_raw && formats) {
+		g_host_raw = formats;           /* the host clipboard changed meanwhile */
+		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP | SHCL_FMT_HTML;
+		if (formats) {
+			take_host(formats);
+		}
+	}
+	if (shcl_wait_start(&g_s) < 0) {
+		disconnect("couldn't restart waiting after a file transfer", 0);
+	}
+}
+
+static void show_result(int ok, const char *first)
+{
+	static char text[1200];
+
+	strcpy(text, first);
+	if (g_errors[0]) {
+		strcat(text, "\n\n");
+		strncat(text, g_errors, sizeof(text) - strlen(text) - 1);
+	}
+	MessageBox(g_hwnd, text, APP_TITLE, MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONEXCLAMATION));
+}
+
 static void receive_files(void)
 {
 	vbfiles_opts_t o;
 	FARPROC proc;
+	HCURSOR old;
 	char dest[84];
-	uint32_t formats, msg = 0, arg = 0;
+	uint32_t formats;
 	int ok, result;
 
 	if (!g_connected || g_s.legacy) {
@@ -1280,15 +1502,42 @@ static void receive_files(void)
 		return;
 	}
 
-	/* Where to?  Starts in the current folder, or the last one used. */
+	/* The folder picker starts in the last folder used (else the current
+	 * one); the list of items is relative to it for the DOS names. */
 	if (g_dest[0]) {
-		chdir(g_dest);
-		if (g_dest[1] == ':') {
-			unsigned drives;
+		unsigned drives;
 
+		if (g_dest[1] == ':') {
 			_dos_setdrive((unsigned)((g_dest[0] | 0x20) - 'a' + 1), &drives);
 		}
+		chdir(g_dest);
 	}
+
+	/* First pass: just the list -- names and sizes, nothing copied. */
+	old = SetCursor(LoadCursor(0, IDC_WAIT));
+	begin_busy();
+	g_nitems = g_more_items = 0;
+	formats = g_host_raw;
+	memset(&o, 0, sizeof(o));
+	o.cp = g_cp_oem;
+	o.list_only = 1;
+	o.quiet = 1;
+	o.brk = &g_files_cancel;
+	o.formats = &formats;
+	o.item = on_item;
+	o.item_cp = g_cp_fonts;
+	result = files_receive_on(&g_s, &o);
+	end_busy(formats);
+	SetCursor(old);
+	if (result != FILES_OK) {
+		show_result(0, "Couldn't get the list of files from the host.");
+		return;
+	}
+	if (!g_nitems) {
+		show_result(1, "The host clipboard's file list is empty.");
+		return;
+	}
+
 	proc = MakeProcInstance((FARPROC)FolderDlgProc, g_inst);
 	ok = DialogBox(g_inst, MAKEINTRESOURCE(DLG_FOLDER), g_hwnd, (DLGPROC)proc);
 	FreeProcInstance(proc);
@@ -1300,30 +1549,14 @@ static void receive_files(void)
 		strcat(dest, "\\");
 	}
 
-	/* The transfer talks to the host directly: stop the background wait
-	 * and keep the timer out until it's done. */
-	end_offer();
-	g_files_busy = TRUE;
-	g_files_cancel = 0;
-	shcl_wait_cancel(&g_s);
-	{
-		DWORD t0 = GetTickCount();
-
-		while (!shcl_wait_done(&g_s) && GetTickCount() - t0 < 2000) {
-		}
-	}
-	if (shcl_wait_done(&g_s)) {
-		shcl_wait_result(&g_s, &msg, &arg); /* a real message stays queued */
-	}
-
-	clear_messages();
+	/* Second pass: the copy, with progress. */
+	begin_busy();
 	proc = MakeProcInstance((FARPROC)ProgressDlgProc, g_inst);
 	g_progress = CreateDialog(g_inst, MAKEINTRESOURCE(DLG_PROGRESS), g_hwnd, (DLGPROC)proc);
 	if (g_progress) {
 		ShowWindow(g_progress, SW_SHOWNORMAL);
 		UpdateWindow(g_progress);
 	}
-
 	formats = g_host_raw;
 	memset(&o, 0, sizeof(o));
 	o.cp = g_cp_oem;
@@ -1332,39 +1565,15 @@ static void receive_files(void)
 	o.confirm = confirm_replace;
 	o.formats = &formats;
 	result = files_receive_on(&g_s, &o);
-
 	if (g_progress) {
 		DestroyWindow(g_progress);
 		g_progress = 0;
 	}
 	FreeProcInstance(proc);
-	g_files_busy = FALSE;
-	if (formats != g_host_raw && formats) {
-		g_host_raw = formats;           /* the host clipboard changed meanwhile */
-		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP | SHCL_FMT_HTML;
-		if (formats) {
-			take_host(formats);
-		}
-	}
-	if (shcl_wait_start(&g_s) < 0) {
-		disconnect("couldn't restart waiting after a file transfer", 0);
-	}
+	end_busy(formats);
 
-	{
-		static char text[1200];
-
-		if (g_files_cancel) {
-			strcpy(text, "Stopped.");
-		} else {
-			strcpy(text, g_last[0] ? g_last : "Done.");
-		}
-		if (g_errors[0]) {
-			strcat(text, "\n\n");
-			strncat(text, g_errors, sizeof(text) - strlen(text) - 1);
-		}
-		MessageBox(g_hwnd, text, APP_TITLE,
-		           MB_OK | (result == FILES_OK && !g_errors[0] ? MB_ICONINFORMATION : MB_ICONEXCLAMATION));
-	}
+	show_result(result == FILES_OK && !g_errors[0],
+	            g_files_cancel ? "Stopped." : g_last[0] ? g_last : "Done.");
 }
 
 /* --------------------------------------------------------------- window */

@@ -37,6 +37,7 @@
 
 #include "shcltx.h"
 #include "xlat.h"
+#include "translit.h"
 #include "vbfiles.h"
 
 
@@ -55,6 +56,8 @@ typedef struct {
 	int list_only, overwrite, quiet;
 	volatile int *brk;
 	int (*confirm)(const char *dospath);
+	vbf_item_fn item;
+	const uint16_t *item_cp;
 
 	/* Buffers in one DOS block, by linear address. */
 	uint32_t blk, name_lin, info_lin, path_lin, data_lin;
@@ -447,7 +450,26 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 	}
 	sprintf(dospath, "%s%s", dosdir, shortn);
 
-	if (!x->quiet || x->list_only) {
+	if (x->item) {
+		char disp[80];
+		const char __far *p = x->name;
+		unsigned n = 0;
+
+		/* The host name in the item_cp code page, for showing. */
+		while (*p && n < sizeof(disp) - XL_MAX - 1) {
+			uint16_t u = utf8_next(&p);
+			uint8_t b[XL_MAX];
+			unsigned k, m = xl_char(x->item_cp, u < 0x20 ? '?' : u, 0, XL_CONVERT, b);
+
+			for (k = 0; k < m; k++) {
+				disp[n++] = (char)b[k];
+			}
+		}
+		disp[n] = '\0';
+		x->item(disp, shortn, fit, depth, is_dir, is_dir ? 0 : (uint32_t)info_size(info));
+	}
+
+	if ((!x->quiet || x->list_only) && !(x->item && x->quiet)) {
 		indent(depth);
 		if (x->list_only) {
 			print_host(VBF_OUT, x->cp, x->name);
@@ -624,7 +646,10 @@ static int32_t start_transfer(rx_t *x)
 		case SHCL_TX_CANCELED:
 		case SHCL_TX_KILLED:
 		case SHCL_TX_UNINITIALIZED:
-			vbf_print(VBF_ERR, "%s", "VBCLIP: the host cancelled the transfer\n");
+			vbf_print(VBF_ERR, "%s", "VBCLIP: the host cancelled the transfer\n"
+			      "  If you copied more than one item: VirtualBox 7.2 on Linux hosts\n"
+			      "  can only send one at a time.  Copy a single file, or put the\n"
+			      "  files in one folder and copy that folder.\n");
 			return VERR_CANCELLED;
 		}
 		if (rc < 0) {
@@ -660,6 +685,8 @@ int files_receive_on(shcl_t *s, const vbfiles_opts_t *o)
 	x.quiet = o->quiet;
 	x.brk = o->brk;
 	x.confirm = o->confirm;
+	x.item = o->item;
+	x.item_cp = o->item_cp ? o->item_cp : o->cp;
 
 	if (!can_transfer(s)) {
 		return FILES_ERROR;

@@ -231,10 +231,13 @@ for its menu:
   the host's file manager.  Faster still: **drag files or folders from File
   Manager and drop them on the VBCLIP icon.**  The icon reads *VBCLIP
   (files)* while they are on offer, until something else is copied.
-* **Paste host files here...:** saves the files and folders copied on the
-  host into a folder you pick (starting in the current folder, then the
-  last one used), with a progress window and Cancel.  Long names get DOS
-  8.3 names, existing files are only replaced if you say so.
+* **Paste host files here...:** shows what was copied on the host -- each
+  item's name and size, folders with how many files they hold, and the
+  DOS 8.3 name an item will get if its own doesn't fit (`Long Report.doc
+  -> LONGRE~1.DOC`) -- and lets you pick the folder to save into (starting
+  in the current folder, then the last one used).  **New Folder...**
+  makes a folder there and goes into it.  The copy has a progress window
+  with Cancel, and existing files are only replaced if you say so.
 * **Connection status:** whether VBCLIPW is connected to the host.
 * **Close:** unload VBCLIPW.
 
