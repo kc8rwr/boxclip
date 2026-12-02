@@ -569,7 +569,7 @@ static int32_t start_transfer(rx_t *x)
 			if (trc == VERR_FILE_NOT_FOUND || trc == VERR_PATH_NOT_FOUND) {
 				/* VirtualBox 7.2 on Linux hosts garbles lists of more than
 				 * one copied item (clipboard-x11.cpp). */
-				fputs("  VirtualBox on Linux hosts can only send one copied item at a\n"
+				fputs("  VirtualBox 7.2 on Linux hosts can only send one copied item at a\n"
 				      "  time.  Copy a single file, or put the files in one folder and\n"
 				      "  copy that folder.\n", stderr);
 			}

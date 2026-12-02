@@ -82,7 +82,9 @@ manager as links to a small web server of its own, so the file manager
 must be able to fetch http:// links: Dolphin does (through KIO); Thunar,
 Nautilus, Nemo and Caja do through gvfs with HTTP support.
 
-**Linux host limitations (VirtualBox's, not VBCLIP's):**
+**Linux host limitations (VirtualBox's, not VBCLIP's), as of VirtualBox
+7.2.18 at the time of writing (December 2026); check whether a newer
+VirtualBox has fixed them:**
 
 * VirtualBox 7.2 sends only one copied item from the host to the guest; its
   manual documents Linux clipboard file transfers as "one file per
@@ -96,7 +98,8 @@ Nautilus, Nemo and Caja do through gvfs with HTTP support.
   connection at a time and gvfs leaves one idle; the data itself arrives in
   a fraction of a second.  Dolphin, or `curl -O` on the link from
   `xclip -o -selection clipboard -t text/uri-list`, has no stall.  Reported
-  as [VirtualBox issue #1026](https://github.com/VirtualBox/virtualbox/issues/1026).
+  as [VirtualBox issue #1026](https://github.com/VirtualBox/virtualbox/issues/1026);
+  check there for its current status.
 
 This uses VirtualBox's shared clipboard file transfers (VirtualBox 7.1 or
 later).  They are off by default; turn them on with the VM powered off:
