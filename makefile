@@ -10,7 +10,9 @@ LD = wlink
 
 # 16-bit DOS, small model, 386 instructions (VirtualBox needs a 386+ guest
 # anyway, and the VMMDev request port takes a 32-bit OUT).
-CFLAGS = -bt=dos -ms -3 -os -s -zq -wx -we -fpi87 -i=src
+# DOS headers named explicitly: owsetenv.sh points INCLUDE at the Linux
+# headers (lh), which breaks a DOS build.
+CFLAGS = -bt=dos -ms -3 -os -s -zq -wx -we -fpi87 -i=src -i=$(%WATCOM)/h
 
 OBJS = vbclip.obj shcl.obj vbox.obj xlat.obj xms.obj cptab.obj
 
