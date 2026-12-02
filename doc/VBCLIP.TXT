@@ -16,6 +16,7 @@ USAGE
   VBCLIP /P            Show what's on the host clipboard
   VBCLIP /P > file     Paste the host clipboard into a file
 
+  /W      Use the Windows clipboard instead of the host's (DOS box)
   /C:nnn  Use code page nnn instead of the active one
   /Q      Quiet: no status messages
   /?      Help

@@ -30,6 +30,7 @@ VBCLIP /P > file     paste the host clipboard into a file
 | Option | Meaning |
 | --- | --- |
 | `/P` | Paste: write the host clipboard to standard output |
+| `/W` | Use the Windows clipboard instead of the host's (DOS box under Windows) |
 | `/C:nnn` | Use code page *nnn* instead of the active one |
 | `/Q` | Quiet: no status messages |
 | `/?` | Help |
@@ -83,6 +84,10 @@ VBCLIPW holds the connection and works on the Windows clipboard instead,
 with VBCLIPW carrying the text to and from the host -- the same commands
 keep working.  If VBCLIP holds the connection when VBCLIPW starts, VBCLIPW
 keeps retrying every few seconds.
+
+`VBCLIP /W` uses the Windows clipboard on purpose -- handy for getting DOS
+output into a Windows program (`dir | VBCLIP /W`, then paste in Write), and
+a way to try the fallback on any host.
 
 ## Requirements
 

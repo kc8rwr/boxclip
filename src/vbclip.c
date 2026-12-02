@@ -42,6 +42,7 @@
 static const uint16_t *g_cp;
 static uint16_t g_cpnum;
 static int g_quiet;
+static int g_force_windows;             /* /W: use the Windows clipboard */
 
 /* Ctrl-C / Ctrl-Break must not kill us while connected: the host would keep
  * our connection open and refuse every later clipboard client until reboot. */
@@ -70,6 +71,7 @@ static void usage(void)
 		"  VBCLIP /P            Paste the host clipboard to the screen\n"
 		"  VBCLIP /P > file     Paste the host clipboard into a file\n"
 		"\n"
+		"  /W      Use the Windows clipboard instead of the host's (DOS box)\n"
 		"  /C:nnn  Use code page nnn instead of the active one\n"
 		"  /Q      Quiet: no status messages\n"
 		"\n"
@@ -103,7 +105,17 @@ static void fail(const char *step, int32_t rc)
  * VBCLIPW agent holds the host connection), -1 on error (already reported). */
 static int open_clipboard(shcl_t *s)
 {
-	int32_t rc = shcl_open(s);
+	int32_t rc;
+
+	if (g_force_windows) {
+		if (winclip_available()) {
+			return 1;
+		}
+		fputs("VBCLIP: /W needs a DOS box under Windows 3.x in 386 enhanced mode\n",
+		      stderr);
+		return -1;
+	}
+	rc = shcl_open(s);
 
 	if (rc == VERR_RESOURCE_BUSY && winclip_available()) {
 		return 1;
@@ -174,9 +186,9 @@ static int copy_via_windows(uint32_t lin, uint32_t len)
 		return EXIT_ERROR;
 	}
 	if (!g_quiet) {
-		fprintf(stderr, "VBCLIP: %lu characters copied to the Windows clipboard\n"
-		                "        (the VBCLIPW agent passes them to the host).\n",
-		        (unsigned long)len);
+		fprintf(stderr, "VBCLIP: %lu characters copied to the Windows clipboard%s\n",
+		        (unsigned long)len,
+		        g_force_windows ? "." : "\n        (the VBCLIPW agent passes them to the host).");
 	}
 	return EXIT_OK;
 }
@@ -735,6 +747,9 @@ int main(int argc, char **argv)
 			break;
 		case 'Q':
 			g_quiet = 1;
+			break;
+		case 'W':
+			g_force_windows = 1;
 			break;
 		case 'C':
 			g_cpnum = (uint16_t)atoi(a[2] == ':' ? a + 3 : a + 2);
