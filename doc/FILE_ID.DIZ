@@ -1,0 +1,8 @@
+VBCLIP 1.0 - DOS <-> VirtualBox clipboard
+Copy & paste text between MS-DOS or a
+Win 3.x DOS box and the VirtualBox host
+clipboard. No Guest Additions or TSR.
+ dir | VBCLIP     copy to host
+ VBCLIP /P        paste from host
+Code page conversion, big pastes via
+XMS. GPL-2.0-or-later, source included.

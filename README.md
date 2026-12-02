@@ -1,38 +1,57 @@
 # VBCLIP
 
-Copy and paste text between MS-DOS (or a Windows 3.x DOS box) and the
-VirtualBox host clipboard.
+Copy and paste text between MS-DOS (or a DOS box under Windows 3.x) and the
+VirtualBox host clipboard.  No Guest Additions, network or TSR needed.
+
+## Usage
 
 ```
-dir | VBCLIP          copy command output to the host clipboard
-VBCLIP < NOTES.TXT    copy a text file to the host clipboard
-VBCLIP /P             show what's on the host clipboard
-VBCLIP /P > FILE.TXT  paste the host clipboard into a file
+command | VBCLIP     copy the command's output to the host clipboard
+VBCLIP < file        copy a text file to the host clipboard
+VBCLIP /P            show what's on the host clipboard
+VBCLIP /P > file     paste the host clipboard into a file
 ```
 
-Options: `/C:nnn` to force a code page, `/Q` for no status messages.
+| Option | Meaning |
+| --- | --- |
+| `/P` | Paste: write the host clipboard to standard output |
+| `/C:nnn` | Use code page *nnn* instead of the active one |
+| `/Q` | Quiet: no status messages |
+| `/?` | Help |
 
-VBCLIP is the guest half of VirtualBox's Shared Clipboard service, spoken
-over HGCM directly to the VMMDev device -- the same channel the official
-Guest Additions use, and the same approach [VBADOS](https://git.javispedro.com/cgit/vbados.git/about/)
-takes for shared folders.  No Guest Additions, network or TSR needed.
+Exit codes (for `IF ERRORLEVEL` in batch files):
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | The host clipboard has no text (`/P`) |
+| 2 | Error (message on screen) |
+
+### Copying
+
+The host doesn't take the text when you copy it: it asks the guest for it
+at the moment something on the host pastes.  So after `dir | VBCLIP`,
+VBCLIP stays and answers the host until you press a key (or something else
+is copied on the host).  Paste on the host first, then press a key in DOS.
+
+### Pasting
+
+`VBCLIP /P` writes the text to standard output.  Redirect it to a file for
+anything long: DOS draws text on screen one character at a time, so
+scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
 
 ## Requirements
 
 * VirtualBox with **Devices > Shared Clipboard** set to *Bidirectional*
-  (or the direction you want).  Developed against VirtualBox 7.2 host code;
-  falls back to the older clipboard protocol on hosts that don't understand
-  the feature report.
+  (or the direction you want).
 * A 386 or better guest (true of any VirtualBox VM).
-* Works with or without EMM386/QEMM; uses VDS to find physical addresses.
+* Works with or without EMM386; uses VDS to find physical addresses.
+* For pastes bigger than a few hundred thousand characters: plain DOS with
+  HIMEM.SYS (see *Big pastes*).
 
-## How copying works
-
-The host doesn't take a copy of the text when you copy it: it asks the
-guest for it at the moment something on the host pastes.  So after
-`dir | VBCLIP`, VBCLIP waits, answering the host's requests, until you press
-a key (or until something else is copied on the host).  Paste on the host
-first, then press a key in DOS.
+Tested on a VirtualBox 7.2.18 Linux (X11) host with MS-DOS 6 and a Windows
+for Workgroups 3.11 DOS box.  On hosts that don't support the current
+clipboard protocol it falls back to the older one (untested).
 
 ## Text conversion
 
@@ -48,33 +67,41 @@ The host hands over its whole clipboard at once, as UTF-16 (two bytes per
 character), so a paste needs twice its length in free memory.  Up to a few
 hundred thousand characters fit in conventional memory.  Anything bigger
 goes into an XMS block (HIMEM.SYS) that the host writes to by physical
-address, then gets converted in chunks -- limited by free XMS (up to 64 MB).
+address, and is converted in chunks -- limited by free XMS, up to 64 MB.
 
-That only works in plain DOS.  Windows, OS/2, NT and DESQview virtualize XMS,
-so the physical address isn't trustworthy there; VBCLIP detects them and
-reports the paste as too big instead.
+That only works in plain DOS.  Windows, OS/2, NT, DESQview and task
+switchers virtualize XMS, so the physical address can't be trusted there.
+VBCLIP detects them and reports the paste as too big rather than risk the
+host writing to the wrong memory.
 
 ## Known limits
 
 * VirtualBox allows **one** shared-clipboard client per VM.  While VBCLIP
-  is waiting, another clipboard tool (such as a future Windows 3.x agent)
-  can't connect, and vice versa.
-* If VBCLIP were killed while connected (it catches Ctrl-C and Ctrl-Break to
-  avoid this), the host would keep the connection open until the VM
-  restarts.
-* Text only for now; images (bitmaps) and files are planned.
+  is connected, another clipboard tool can't connect, and vice versa.
+* If VBCLIP were killed while connected, the host would keep the connection
+  open until the VM restarts.  VBCLIP catches Ctrl-C and Ctrl-Break to avoid
+  this.
+* Text only; images and files are not supported yet.
 
 ## Building
 
-Open Watcom 1.9 or 2.0:
+Built with Open Watcom 2.0 (1.9 should also work):
 
 ```
 wmake
 ```
 
 `tools/gencp.py` regenerates `src/cptab.c` from Python's code page tables.
+`tools/mkdist.sh` builds the release zip.
 
-## Layout
+For shells that can't redirect standard error (DOSBox), build with
+`-dVBCLIP_MSG_STDOUT` to send status messages to standard output.
+
+## How it works
+
+VBCLIP is the guest half of VirtualBox's Shared Clipboard service.  It talks
+over HGCM straight to the VirtualBox guest device (VMMDev), the same channel
+the official Guest Additions use.
 
 | File | What it is |
 | --- | --- |
@@ -85,10 +112,22 @@ wmake
 | `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |
 | `src/vbclip.c` | The command-line tool |
 
-The transport and protocol layers don't depend on DOS specifics beyond the
-request-slot memory, so a Windows 3.x agent can reuse them.
+The transport and protocol layers barely depend on DOS, so a Windows 3.x
+clipboard agent can reuse them.
+
+## Credits
+
+The way VBCLIP reaches VirtualBox from DOS -- finding the VMMDev on the PCI
+bus, locking request buffers through VDS and sending their physical address
+to the device, then making HGCM calls with linear-address buffers -- follows
+the approach of Javier S. Pedro's
+[VBADOS](https://git.javispedro.com/cgit/vbados.git/about/) (VBMOUSE and
+VBSF).  Thanks, Javier.
+
+Protocol details come from the VirtualBox source (VBoxClipboardSvc.h and the
+Shared Clipboard host service).
 
 ## License
 
-GPL-2.0-or-later (see `COPYING`), matching VBADOS so code can move between
-the two projects.
+GPL-2.0-or-later (see `COPYING`), the same as VBADOS, so code can move
+between the two projects.

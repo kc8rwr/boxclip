@@ -31,7 +31,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "0.6"
+#define VBCLIP_VERSION "1.0"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -70,6 +70,8 @@ static void usage(void)
 		"\n"
 		"  /C:nnn  Use code page nnn instead of the active one\n"
 		"  /Q      Quiet: no status messages\n"
+		"\n"
+		"Exit codes: 0 done, 1 host clipboard has no text, 2 error.\n"
 		"\n"
 		"When copying, VBCLIP stays until you press a key, because the host\n"
 		"fetches the text from the guest at the moment you paste it there.\n",

@@ -1,0 +1,77 @@
+VBCLIP 1.0 - DOS <-> VirtualBox host clipboard
+==============================================
+
+Copy and paste text between MS-DOS (or a DOS box under Windows 3.x) and
+the VirtualBox host clipboard.  No Guest Additions, network or TSR needed.
+
+
+USAGE
+
+  command | VBCLIP     Copy the command's output to the host clipboard
+  VBCLIP < file        Copy a text file to the host clipboard
+  VBCLIP /P            Show what's on the host clipboard
+  VBCLIP /P > file     Paste the host clipboard into a file
+
+  /C:nnn  Use code page nnn instead of the active one
+  /Q      Quiet: no status messages
+  /?      Help
+
+  Exit codes:  0 = done,  1 = host clipboard has no text,  2 = error
+
+
+COPYING
+
+The host asks the guest for the text at the moment something on the host
+pastes it.  So after "DIR | VBCLIP", VBCLIP stays until you press a key
+(or something else is copied on the host).  Paste on the host first, then
+press a key in DOS.
+
+
+PASTING
+
+For anything long, redirect to a file: DOS draws text on screen one
+character at a time, so scrolling megabytes past is slow.
+
+
+REQUIREMENTS
+
+- VirtualBox with Devices > Shared Clipboard set to Bidirectional
+  (or the direction you want).
+- Works with or without EMM386.
+- Pastes bigger than a few hundred thousand characters need plain DOS
+  with HIMEM.SYS (see below).
+
+
+BIG PASTES
+
+The host sends its whole clipboard at once as Unicode (2 bytes per
+character).  Up to a few hundred thousand characters fit in conventional
+memory.  Bigger pastes go into XMS (HIMEM.SYS), up to 64 MB, in plain DOS
+only: Windows, OS/2, NT, DESQview and task switchers virtualize XMS, so
+VBCLIP refuses there and says so.
+
+
+TEXT CONVERSION
+
+Text is converted to and from the active DOS code page (437, 737, 775,
+850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 866, 869).  Unix line
+endings become CR LF.  Curly quotes, dashes and similar become plain
+ASCII; characters with no equivalent become "?".
+
+
+KNOWN LIMITS
+
+- VirtualBox allows one shared-clipboard program per VM at a time.
+- Text only; images and files are not supported yet.
+
+
+CREDITS
+
+VBCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,
+VBSF) does: https://git.javispedro.com/cgit/vbados.git/about/
+
+
+LICENSE
+
+GPL version 2 or later (COPYING.TXT).  The source code is included in
+the SRC directory.
