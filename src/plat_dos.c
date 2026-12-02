@@ -24,6 +24,9 @@
  * next page, then the area itself. */
 static uint8_t area_pool[15 + VBOX_AREA_SIZE + VBOX_AREA_SIZE];
 
+/* A TSR can point this at a pool of the same size in its resident part. */
+uint8_t __far *plat_dos_pool;
+
 uint32_t vbox_linear(const void __far *p)
 {
 	return ((uint32_t)FP_SEG(p) << 4) + FP_OFF(p);
@@ -95,7 +98,7 @@ static bool vds_present(void)
 
 int plat_open(vbox_t *vb)
 {
-	uint8_t __far *area = (uint8_t __far *)area_pool;
+	uint8_t __far *area = plat_dos_pool ? plat_dos_pool : (uint8_t __far *)area_pool;
 	uint32_t lin = vbox_linear(area);
 	uint32_t start = (lin + 15) & ~15UL;
 	uint32_t phys;

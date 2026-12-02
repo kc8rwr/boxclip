@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Leif Burrow
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Build with:  wmake          (both programs)
-#              wmake vbclip.exe / wmake vbclipw.exe
+# Build with:  wmake          (all programs)
+#              wmake vbclip.exe / vbclipw.exe / vbpaste.exe
 # Built with Open Watcom 2.0, hosted on Linux; DOS/Windows hosts should work.
 
 CC = wcc
@@ -18,10 +18,14 @@ COMMON  = -ms -3 -os -s -zq -wx -we -i=src
 # VBCLIP.EXE: DOS command-line tool.
 DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
 
+# VBPASTE.EXE's resident part: its own segments, no runtime calls, ss != ds.
+TSRFLAGS = $(DOSFLAGS) -zu -s -g=RES_GROUP -nd=RES -nt=RES_TEXT -nc=RES_CODE
+
 # VBCLIPW.EXE: Windows 3.x clipboard agent.
 WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
 DOSOBJS = vbclip.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
+PASTEOBJS = pastetsr.obj vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
 WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob cptab.wob
 
 .EXTENSIONS:
@@ -29,10 +33,16 @@ WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob cptab.wob
 
 .c: src
 
-all: vbclip.exe vbclipw.exe .SYMBOLIC
+all: vbclip.exe vbclipw.exe vbpaste.exe .SYMBOLIC
 
 vbclip.exe: $(DOSOBJS)
 	$(LD) op quiet system dos name $@ file { $(DOSOBJS) }
+
+vbpaste.exe: vbpaste.lnk $(PASTEOBJS)
+	$(LD) op quiet @vbpaste.lnk name $@ file { $(PASTEOBJS) }
+
+pastetsr.obj: src/pastetsr.c .AUTODEPEND
+	$(CC) $(TSRFLAGS) -fo=$@ src/pastetsr.c
 
 vbclipw.exe: $(WINOBJS)
 	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k file { $(WINOBJS) }
@@ -44,4 +54,4 @@ vbclipw.exe: $(WINOBJS)
 	$(CC) $(WINFLAGS) -fo=$@ $<
 
 clean: .SYMBOLIC
-	rm -f *.obj *.wob vbclip.exe vbclipw.exe *.err
+	rm -f *.obj *.wob vbclip.exe vbclipw.exe vbpaste.exe *.err *.map

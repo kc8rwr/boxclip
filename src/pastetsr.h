@@ -1,0 +1,71 @@
+/*
+ * VBPASTE - shared definitions between the resident and installer parts
+ * Copyright (C) 2026 Leif Burrow
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef PASTETSR_H
+#define PASTETSR_H
+
+#include <stdint.h>
+#include "vbox.h"
+
+#define TSR_MAGIC       "VBPASTE2"      /* 8 bytes; bump when the layout changes */
+#define TSR_POOL_SIZE   (15 + 2 * VBOX_AREA_SIZE)
+#define TSR_STACK_SIZE  768
+
+/* Hotkey modifier bits. */
+#define MOD_SHIFT       0x01
+#define MOD_CTRL        0x02
+#define MOD_ALT         0x04
+
+typedef void (__interrupt __far *isr_t)(void);
+
+/* Everything the resident part needs, in one block the installer fills in
+ * and a later VBPASTE /U finds again (by the magic, in the resident copy). */
+typedef struct {
+	char     magic[8];
+	uint16_t psp;                       /* resident copy's PSP */
+
+	/* Host link, set up by the installer. */
+	uint16_t iobase;
+	uint8_t __far *slot;                /* request slot (in pool, locked) */
+	uint32_t slot_phys;
+	uint8_t  vds_locked;
+	uint8_t  vds_dds[16];               /* to unlock the pool on unload */
+
+	/* Paste buffer (after the resident image). */
+	uint8_t __far *buf;
+	uint32_t buf_lin;
+	uint16_t buf_size;
+
+	uint16_t cp[128];                   /* active code page, upper half */
+	uint8_t  hot_scan;
+	uint8_t  hot_mods;
+	uint8_t  rate;                      /* most keys fed per timer tick */
+
+	isr_t    old08, old09;
+	isr_t    self08, self09;
+
+	/* Runtime state. */
+	volatile uint8_t pending;           /* hotkey pressed, fetch due */
+	volatile uint8_t busy;              /* inside the timer worker */
+	uint16_t feed_pos, feed_len;
+	uint8_t  last_char;
+	uint8_t  beep_ticks, beeps_left, beep_gap;
+	uint32_t client, needed;            /* worker scratch (ss != ds) */
+
+	uint8_t  pool[TSR_POOL_SIZE];       /* request area, VDS-locked */
+	uint8_t  stack[TSR_STACK_SIZE];     /* private stack for the worker */
+} tsrdata_t;
+
+/* Defined in pastetsr.c (resident segments).  The installer sees them as far
+ * data; inside the TSR they are ordinary data in the resident group. */
+#ifndef IN_TSR
+extern tsrdata_t __far tsr;
+extern char __far res_end;              /* first byte after the resident part */
+#endif
+void __interrupt __far tsr_int08(void);
+void __interrupt __far tsr_int09(void);
+
+#endif

@@ -14,11 +14,12 @@ out="$PWD/$name.zip"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-[ -f vbclip.exe ] && [ -f vbclipw.exe ] || { echo "build first (wmake)" >&2; exit 1; }
+[ -f vbclip.exe ] && [ -f vbclipw.exe ] && [ -f vbpaste.exe ] || { echo "build first (wmake)" >&2; exit 1; }
 
 mkdir -p "$tmp/SRC"
 cp vbclip.exe "$tmp/VBCLIP.EXE"
 cp vbclipw.exe "$tmp/VBCLIPW.EXE"
+cp vbpaste.exe "$tmp/VBPASTE.EXE"
 for f in doc/VBCLIP.TXT doc/FILE_ID.DIZ COPYING; do
 	base=$(basename "$f")
 	case "$base" in COPYING) base=COPYING.TXT ;; esac

@@ -6,6 +6,7 @@ machine and the VirtualBox host clipboard, both ways.  VirtualBox has no
 Guest Additions for DOS or Windows 3.x; VBCLIP does the clipboard part.
 
   VBCLIP.EXE    DOS command-line tool
+  VBPASTE.EXE   DOS TSR: press Ctrl+Alt+V to type the host clipboard
   VBCLIPW.EXE   Windows 3.x agent: shares the clipboard automatically
 
 
@@ -30,6 +31,23 @@ The host asks the guest for the text at the moment something on the host
 pastes it.  So after "DIR | VBCLIP", VBCLIP stays until you press a key
 (or something else is copied on the host).  Paste on the host first, then
 press a key in DOS.
+
+
+PASTE INTO ANY DOS PROGRAM (VBPASTE.EXE)
+
+VBPASTE is a small TSR (about 5 KB plus its buffer).  Load it, then press
+Ctrl+Alt+V in any DOS program and the host clipboard is typed in.  Press
+the hotkey again to stop a long paste.
+
+  VBPASTE               load with Ctrl+Alt+V
+  VBPASTE /K:ALT+F12    another hotkey (CTRL, ALT, SHIFT + letter/digit/F-key)
+  VBPASTE /B:16         buffer in KB (2-48, default 8 = about 4000 characters)
+  VBPASTE /R:4          type more slowly (1-15 keys per tick)
+  VBPASTE /U            unload
+
+Beeps: 1 = no text on the host clipboard, 2 = text bigger than the buffer,
+3 = no host clipboard.  For plain DOS; in a Windows DOS box use the
+window's Edit > Paste instead.  Can be loaded high (LH VBPASTE).
 
 
 WINDOWS 3.X (VBCLIPW.EXE)

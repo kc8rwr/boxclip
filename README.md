@@ -7,6 +7,8 @@ Guest Additions, network or TSR needed.
 
 * **VBCLIP.EXE** for MS-DOS: `dir | VBCLIP` copies to the host clipboard,
   `VBCLIP /P > FILE.TXT` pastes from it
+* **VBPASTE.EXE** for MS-DOS: press Ctrl+Alt+V in any DOS program (EDIT,
+  WordPerfect, a terminal...) and the host clipboard is typed in
 * **VBCLIPW.EXE** for Windows 3.1 / Windows for Workgroups 3.11: shares the
   clipboard automatically -- text and images (screenshots, Paintbrush
   pictures) -- copy in Windows, paste on the host, and back
@@ -57,6 +59,30 @@ is copied on the host).  Paste on the host first, then press a key in DOS.
 `VBCLIP /P` writes the text to standard output.  Redirect it to a file for
 anything long: DOS draws text on screen one character at a time, so
 scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
+
+## Paste into any DOS program: VBPASTE
+
+`VBPASTE.EXE` is a small TSR (about 5 KB plus its paste buffer).  Load it,
+then press **Ctrl+Alt+V** in any DOS program and the host clipboard is
+typed in as if from the keyboard.  Press the hotkey again to stop a long
+paste.
+
+```
+VBPASTE               load with Ctrl+Alt+V
+VBPASTE /K:ALT+F12    another hotkey: CTRL, ALT, SHIFT + letter, digit, F1-F12
+VBPASTE /B:16         paste buffer in KB (2-48, default 8 = about 4000 characters)
+VBPASTE /R:4          type more slowly, for programs that drop keys (1-15)
+VBPASTE /U            unload
+```
+
+It can be loaded high (`LH VBPASTE`).  Beeps tell you when nothing was
+typed: one beep = the host clipboard has no text, two = the text is bigger
+than the buffer (`/B` makes it larger), three = no host clipboard.
+
+VBPASTE is for plain DOS.  In a Windows DOS box, use the window's own
+**Edit > Paste**, which types the Windows clipboard (kept in sync with the
+host by VBCLIPW); VBPASTE beeps once there.  Programs that read the keyboard
+hardware directly (some games) won't see pasted keys.
 
 ## Windows 3.x: VBCLIPW
 
@@ -160,8 +186,9 @@ host writing to the wrong memory.
 Built with Open Watcom 2.0 (1.9 should also work):
 
 ```
-wmake                 # both programs
+wmake                 # all programs
 wmake vbclip.exe      # just the DOS tool
+wmake vbpaste.exe     # just the DOS paste TSR
 wmake vbclipw.exe     # just the Windows agent
 ```
 
@@ -193,9 +220,13 @@ the official Guest Additions use.
 | `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |
 | `src/vbclip.c` | VBCLIP, the DOS command-line tool |
 | `src/vbclipw.c` | VBCLIPW, the Windows 3.x clipboard agent |
+| `src/vbpaste.c` | VBPASTE installer and unloader |
+| `src/pastetsr.c` | VBPASTE's resident part (hotkey, host read, keyboard buffer) |
 
-Both programs share the transport and protocol code; only the platform
-layer differs.
+The programs share the transport and protocol code; only the platform
+layer differs.  VBPASTE's resident part is compiled into its own segments
+and linked first (`vbpaste.lnk`), with no C runtime calls, so the installer
+can give everything else back to DOS -- the same technique VBADOS uses.
 
 ## Author
 
