@@ -109,6 +109,8 @@ const char *shcl_strerror(int32_t rc)
 		return "another program is already connected to the shared clipboard";
 	case VERR_ACCESS_DENIED:
 		return "shared clipboard is off or one-way (VirtualBox: Devices > Shared Clipboard)";
+	case VERR_TRY_AGAIN:
+		return "host clipboard stayed busy (VirtualBox error -52); try again";
 	case VERR_DEV_IO_ERROR:
 		return "VirtualBox guest device did not answer";
 	case VERR_NO_DATA:

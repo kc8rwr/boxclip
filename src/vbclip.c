@@ -30,7 +30,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "0.1"
+#define VBCLIP_VERSION "0.2"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -78,15 +78,37 @@ static int stdin_is_console(void)
 	return (r.w.dx & 0x80) && (r.w.dx & 0x01);
 }
 
+static void fail(const char *step, int32_t rc)
+{
+	fprintf(stderr, "VBCLIP: %s: %s\n", step, shcl_strerror(rc));
+}
+
 static int open_clipboard(shcl_t *s)
 {
 	int32_t rc = shcl_open(s);
 
 	if (rc < 0) {
-		fprintf(stderr, "VBCLIP: %s\n", shcl_strerror(rc));
+		fail("connecting to the shared clipboard", rc);
 		return -1;
 	}
 	return 0;
+}
+
+static uint32_t bios_ticks(void)
+{
+	return *(volatile uint32_t __far *)MK_FP(0x40, 0x6C);
+}
+
+/* How long to keep retrying when the host says it's busy (18.2 ticks/s). */
+#define BUSY_RETRY_TICKS 55
+
+static void pause_ticks(unsigned n)
+{
+	uint32_t start = bios_ticks();
+
+	while (bios_ticks() - start < n) {
+		vbox_idle();
+	}
 }
 
 /* ------------------------------------------------------------------ paste */
@@ -131,7 +153,20 @@ static int do_paste(void)
 			shcl_close(&s);
 			return EXIT_ERROR;
 		}
-		rc = shcl_read(&s, SHCL_FMT_UNICODETEXT, buf, cb, &needed);
+		/* A Linux host turns reads away with VERR_TRY_AGAIN while its X11
+		 * side is still busy -- typically right after we connect, when it
+		 * is syncing its own clipboard state. */
+		{
+			uint32_t start = bios_ticks();
+
+			for (;;) {
+				rc = shcl_read(&s, SHCL_FMT_UNICODETEXT, buf, cb, &needed);
+				if (rc != VERR_TRY_AGAIN || bios_ticks() - start > BUSY_RETRY_TICKS) {
+					break;
+				}
+				pause_ticks(2);
+			}
+		}
 		if (rc != VINF_BUFFER_OVERFLOW) {
 			break;
 		}
@@ -145,7 +180,7 @@ static int do_paste(void)
 	if (rc < 0 || rc == VINF_BUFFER_OVERFLOW || needed < 2) {
 		dos_free(buf);
 		if (rc < 0 && rc != VERR_NO_DATA && rc != VERR_SHCLPB_NO_DATA) {
-			fprintf(stderr, "VBCLIP: %s\n", shcl_strerror(rc));
+			fail("reading the host clipboard", rc);
 			return EXIT_ERROR;
 		}
 		say("VBCLIP: the host clipboard has no text\n");
@@ -210,11 +245,6 @@ static void on_break(int sig)
 	signal(sig, on_break);
 }
 
-static uint32_t bios_ticks(void)
-{
-	return *(volatile uint32_t __far *)MK_FP(0x40, 0x6C);
-}
-
 static int key_pressed(void)
 {
 	if (g_break) {
@@ -238,7 +268,7 @@ static int serve_host(shcl_t *s, uint32_t text, uint32_t textcb)
 
 		rc = shcl_wait_start(s);
 		if (rc < 0) {
-			fprintf(stderr, "VBCLIP: %s\n", shcl_strerror(rc));
+			fail("waiting for the host", rc);
 			return EXIT_ERROR;
 		}
 		while (!shcl_wait_done(s)) {
@@ -254,8 +284,12 @@ static int serve_host(shcl_t *s, uint32_t text, uint32_t textcb)
 			vbox_idle();
 		}
 		rc = shcl_wait_result(s, &msg, &arg);
+		if (rc == VERR_TRY_AGAIN) {
+			pause_ticks(1);             /* spurious wake-up; just wait again */
+			continue;
+		}
 		if (rc < 0) {
-			fprintf(stderr, "VBCLIP: %s\n", shcl_strerror(rc));
+			fail("waiting for the host", rc);
 			return EXIT_ERROR;
 		}
 
@@ -379,9 +413,23 @@ static int do_copy(void)
 	}
 	drain_stale(&s);
 
-	status = (int)shcl_report_formats(&s, SHCL_FMT_UNICODETEXT);
+	{
+		uint32_t start = bios_ticks();
+		int32_t rc;
+
+		for (;;) {
+			rc = shcl_report_formats(&s, SHCL_FMT_UNICODETEXT);
+			if (rc != VERR_TRY_AGAIN || bios_ticks() - start > BUSY_RETRY_TICKS) {
+				break;
+			}
+			pause_ticks(2);
+		}
+		status = rc < 0 ? -1 : 0;
+		if (rc < 0) {
+			fail("offering text to the host", rc);
+		}
+	}
 	if (status < 0) {
-		fprintf(stderr, "VBCLIP: %s\n", shcl_strerror(status));
 		shcl_close(&s);
 		dos_free(block);
 		return EXIT_ERROR;
