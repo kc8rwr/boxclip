@@ -9,8 +9,9 @@
 
 #include <stdint.h>
 #include "vbox.h"
+#include "translit.h"
 
-#define TSR_MAGIC       "VBPASTE6"      /* 8 bytes; bump when the layout changes */
+#define TSR_MAGIC       "VBPASTE7"      /* 8 bytes; bump when the layout changes */
 /* The TSR only uses one request slot, so its locked area is one slot big
  * (plus room to align it inside one page). */
 #define TSR_AREA_SIZE   VBOX_SLOT_SIZE
@@ -43,6 +44,8 @@ typedef struct {
 	uint16_t buf_size;
 
 	uint16_t cp[128];                   /* active code page, upper half */
+	uint8_t  mode;                      /* XL_CONVERT/STRIP/RAW; a later
+	                                       VBPASTE /X changes it */
 	uint8_t  hot_scan;
 	uint8_t  hot_mods;
 	uint8_t  rate;                      /* most keys fed per timer tick */
@@ -53,7 +56,9 @@ typedef struct {
 	/* Runtime state. */
 	volatile uint8_t pending;           /* hotkey pressed, fetch due */
 	volatile uint8_t busy;              /* inside the timer worker */
-	uint16_t feed_pos, feed_len;
+	uint16_t feed_pos, feed_len;        /* UTF-16 units in buf */
+	uint8_t  pend[XL_MAX];              /* converted bytes of the current unit */
+	uint8_t  pend_pos, pend_len;
 	uint8_t  last_char;
 	uint8_t  beep_ticks, beeps_left, beep_gap;
 	uint32_t client, needed;            /* worker scratch (ss != ds) */

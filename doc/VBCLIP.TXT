@@ -23,6 +23,8 @@ USAGE
   /O      With /F: replace existing files
   /W      Use the Windows clipboard instead of the host's (DOS box)
   /C:nnn  Use code page nnn instead of the active one
+  /X:mode Pasting, characters the code page lacks: CONVERT (default),
+          STRIP or RAW (see TEXT CONVERSION)
   /Q      Quiet: no status messages
   /?      Help
 
@@ -66,7 +68,7 @@ and in the VM window: Devices > Shared Clipboard > File Transfers.
 
 PASTE INTO ANY DOS PROGRAM (VBPASTE.EXE)
 
-VBPASTE is a small TSR (under 4 KB plus its buffer) that loads itself into
+VBPASTE is a small TSR (about 7 KB plus its buffer) that loads itself into
 upper memory when there is room.  Load it, then press Ctrl+Alt+V in any
 DOS program and the host clipboard is typed in.  Press the hotkey again to
 stop a long paste.
@@ -76,6 +78,8 @@ stop a long paste.
   VBPASTE /B:16         buffer in KB (2-48, default 8 = about 4000 characters)
   VBPASTE /R:4          type more slowly (1-15 keys per tick)
   VBPASTE /L            stay in conventional memory
+  VBPASTE /X:STRIP      characters the code page lacks: CONVERT/STRIP/RAW
+                        (run again while loaded to change it)
   VBPASTE /U            unload
 
 When nothing can be typed, VBPASTE beeps and shows the reason at the top
@@ -103,13 +107,24 @@ LibreOffice).  A mix of text and pictures from Firefox pastes as text
 only; copy a picture on its own to paste it.  Plain text is always
 offered as well.  Write 3.1 pastes plain text.
 
-Start it from
-the load= line in WIN.INI (or the StartUp group); it has no window.
-VBCLIPW /U unloads it, VBCLIPW /S shows its
-connection status.  For a code page other than 1252, add to WIN.INI:
+Start it from the load= line in WIN.INI (or the StartUp group).  It sits
+at the bottom of the screen as an icon labelled VBCLIP; click it for:
+
+  Host characters not in the code page: Convert / Strip / Raw UTF-8
+  Plain text only          only plain text both ways (icon: VBCLIP (text))
+  Make clipboard plain text   strip the clipboard to its text once, then
+                           paste -- Windows 3.1's "Paste as text"
+  Connection status
+  Close                    unload VBCLIPW
+
+Menu choices work at once and are saved in WIN.INI.  VBCLIPW /U also
+unloads it, VBCLIPW /S shows its connection status.  WIN.INI settings:
 
   [VBCLIP]
-  CodePage=1250          (1250-1257)
+  CodePage=1252          Windows code page (1250-1257)
+  Unicode=Convert        Convert, Strip or Raw
+  TextOnly=0             1 = plain text only
+  ShowIcon=1             0 = no icon (runs hidden; set things here)
 
 To update VBCLIPW, unload it first (VBCLIPW /U from File > Run), then copy
 the new file: Windows locks a running program's file.
@@ -147,15 +162,30 @@ VBCLIP refuses there and says so.
 TEXT CONVERSION
 
 Text is converted to and from the active DOS code page (437, 737, 775,
-850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 866, 869).  Unix line
-endings become CR LF.  Curly quotes, dashes and similar become plain
-ASCII; characters with no equivalent become "?".
+850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 866, 869) or, in
+Windows, the Windows one (1250-1257).  Unix line endings become CR LF.
+Characters the code page has come through exactly.  The rest:
+
+  CONVERT  (default) closest ASCII look-alike: curly quotes and dashes
+           become " ' -, ... for the ellipsis, (TM), EUR, -> for arrows,
+           1/2, ss for the German sharp s, accents the code page lacks
+           are dropped, and common emoji become emoticons :) :-D ;) :'(
+           <3 (y).  Anything else becomes "?".
+  STRIP    left out.
+  RAW      the host's UTF-8 bytes, unchanged.
+
+DOS: /X:CONVERT, /X:STRIP or /X:RAW on VBCLIP or VBPASTE (first letter
+is enough), or a default for both in AUTOEXEC.BAT:
+
+  SET VBCLIP=/X:STRIP
+
+Windows: VBCLIPW's icon menu, or Unicode= in WIN.INI.
 
 
 KNOWN LIMITS
 
-- VBCLIPW: text, formatted text and pictures; VBCLIP (DOS): plain text.
-  No files yet.
+- VBCLIPW: text, formatted text and pictures; VBCLIP (DOS): plain text
+  and files (VBCLIP /F); VBPASTE: plain text.
 
 
 AUTHOR

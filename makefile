@@ -24,12 +24,12 @@ TSRFLAGS = $(DOSFLAGS) -zu -s -g=RES_GROUP -nd=RES -nt=RES_TEXT -nc=RES_CODE
 # VBCLIPW.EXE: Windows 3.x clipboard agent.
 WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
-DOSOBJS = vbclip.obj vbfiles.obj shcltx.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
-PASTEOBJS = tsrstub.obj pastetsr.obj vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
-WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
+DOSOBJS = translit.obj vbclip.obj vbfiles.obj shcltx.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
+PASTEOBJS = tsrstub.obj pastetsr.obj translit.tob vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
+WINOBJS = translit.wob vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
 
 .EXTENSIONS:
-.EXTENSIONS: .exe .obj .wob .c .h .asm
+.EXTENSIONS: .exe .obj .wob .tob .c .h .asm
 
 .c: src
 
@@ -47,11 +47,18 @@ vbpaste.exe: vbpaste.lnk $(PASTEOBJS)
 tsrstub.obj: src/tsrstub.asm
 	wasm -q -fo=$@ src/tsrstub.asm
 
-pastetsr.obj: src/pastetsr.c src/pastetsr.h src/vbox.h src/vmmdev.h
+pastetsr.obj: src/pastetsr.c src/pastetsr.h src/vbox.h src/vmmdev.h src/translit.h
 	$(CC) $(TSRFLAGS) -fo=$@ src/pastetsr.c
 
-vbclipw.exe: $(WINOBJS)
-	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k file { $(WINOBJS) }
+# The resident part's own copy of the look-alike tables.
+translit.tob: src/translit.c src/translit.h
+	$(CC) $(TSRFLAGS) -dIN_TSR -fo=$@ src/translit.c
+
+vbclipw.res: src/vbclipw.rc src/vbclipw.ico
+	wrc -q -r -bt=windows -i=src -fo=$@ src/vbclipw.rc
+
+vbclipw.exe: $(WINOBJS) vbclipw.res
+	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k op resource=vbclipw.res file { $(WINOBJS) }
 
 .c.obj: .AUTODEPEND
 	$(CC) $(DOSFLAGS) -fo=$@ $<
@@ -60,4 +67,4 @@ vbclipw.exe: $(WINOBJS)
 	$(CC) $(WINFLAGS) -fo=$@ $<
 
 clean: .SYMBOLIC
-	rm -f *.obj *.wob vbclip.exe vbclipw.exe vbpaste.exe *.err *.map
+	rm -f *.obj *.wob *.tob *.res vbclip.exe vbclipw.exe vbpaste.exe *.err *.map

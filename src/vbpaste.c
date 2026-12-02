@@ -12,6 +12,9 @@
  *   VBPASTE /R:4          keys typed per timer tick (1-15, default 15)
  *   VBPASTE /L            stay in conventional memory (default: upper memory
  *                         when there is room)
+ *   VBPASTE /X:STRIP      characters outside the code page: CONVERT (default,
+ *                         look-alikes), STRIP or RAW (UTF-8).  Changes a
+ *                         loaded copy too.  SET VBCLIP=/X:mode sets a default.
  *   VBPASTE /U            unload
  */
 
@@ -26,6 +29,7 @@
 #include "pastetsr.h"
 #include "vbox.h"
 #include "xlat.h"
+#include "translit.h"
 #include "dosmem.h"
 
 /* Test builds for shells without 2> (DOSBox): messages to stdout. */
@@ -34,7 +38,7 @@
 #define stderr stdout
 #endif
 
-#define VBPASTE_VERSION "1.4"
+#define VBPASTE_VERSION "1.5"
 
 #define DEFAULT_BUF_KB  8
 #define MAX_BUF_KB      48
@@ -58,6 +62,9 @@ static void usage(void)
 		"  VBPASTE /B:n       Paste buffer of n KB (2-48, default 8; holds n*512 chars)\n"
 		"  VBPASTE /R:n       Keys typed per timer tick (1-15, default 15)\n"
 		"  VBPASTE /L         Stay in conventional memory (default: load high if possible)\n"
+		"  VBPASTE /X:mode    Characters the code page lacks: CONVERT to look-alikes\n"
+		"                     (default), STRIP them or RAW (UTF-8 bytes).  Also\n"
+		"                     changes a loaded VBPASTE.  SET VBCLIP=/X:mode = default.\n"
 		"  VBPASTE /U         Unload\n"
 		"\n"
 		"Press the hotkey again while pasting to stop.  When nothing can be typed,\n"
@@ -259,6 +266,7 @@ static int unload(void)
 	_dos_setvect(0x08, t->old08);
 	_dos_setvect(0x09, t->old09);
 	t->feed_len = 0;
+	t->pend_len = 0;
 	_enable();
 	outp(0x61, inp(0x61) & 0xFC);              /* speaker off, just in case */
 
@@ -314,7 +322,7 @@ int main(int argc, char **argv)
 {
 	uint8_t scan = 0x2F, mods = MOD_CTRL | MOD_ALT;   /* Ctrl+Alt+V */
 	unsigned buf_kb = DEFAULT_BUF_KB, rate = 15;
-	int do_unload = 0, load_low = 0, i;
+	int do_unload = 0, load_low = 0, i, mode = -1, others = 0;
 	vbox_t vb;
 	int32_t rc;
 	const uint16_t *cp;
@@ -334,8 +342,16 @@ int main(int argc, char **argv)
 		case 'U':
 			do_unload = 1;
 			break;
+		case 'X':
+			mode = xl_parse_mode(val);
+			if (mode < 0) {
+				fputs("VBPASTE: /X must be CONVERT, STRIP or RAW\n", stderr);
+				return 1;
+			}
+			break;
 		case 'L':
 			load_low = 1;
+			others = 1;
 			break;
 		case 'K':
 			if (parse_hotkey(val, &scan, &mods)) {
@@ -343,6 +359,7 @@ int main(int argc, char **argv)
 				                "         (optionally SHIFT) plus a letter, digit or F1-F12.\n", val);
 				return 1;
 			}
+			others = 1;
 			break;
 		case 'B':
 			buf_kb = (unsigned)atoi(val);
@@ -350,6 +367,7 @@ int main(int argc, char **argv)
 				fputs("VBPASTE: /B must be 2-48 (KB)\n", stderr);
 				return 1;
 			}
+			others = 1;
 			break;
 		case 'R':
 			rate = (unsigned)atoi(val);
@@ -357,6 +375,7 @@ int main(int argc, char **argv)
 				fputs("VBPASTE: /R must be 1-15\n", stderr);
 				return 1;
 			}
+			others = 1;
 			break;
 		default:
 			usage();
@@ -367,9 +386,26 @@ int main(int argc, char **argv)
 	if (do_unload) {
 		return unload();
 	}
-	if (find_resident()) {
-		fputs("VBPASTE is already loaded (VBPASTE /U unloads it).\n", stderr);
-		return 1;
+	{
+		tsrdata_t __far *t = find_resident();
+
+		if (t && mode >= 0 && !others) {
+			t->mode = (uint8_t)mode;
+			fprintf(stderr, "VBPASTE: characters outside the code page: %s\n",
+			        xl_mode_names[mode]);
+			return 0;
+		}
+		if (t) {
+			fputs("VBPASTE is already loaded (VBPASTE /U unloads it; /X can change\n"
+			      "        a loaded copy).\n", stderr);
+			return 1;
+		}
+	}
+	if (mode < 0) {
+		mode = xl_env_mode();
+		if (mode < 0) {
+			mode = XL_CONVERT;
+		}
 	}
 	if (windows_enhanced()) {
 		fputs("VBPASTE: load it before Windows (e.g. in AUTOEXEC.BAT).  In a Windows\n"
@@ -441,6 +477,8 @@ int main(int argc, char **argv)
 		tsr.marker = 1;
 		tsr.psp = new_psp;
 		tsr.feed_pos = tsr.feed_len = 0;
+		tsr.pend_pos = tsr.pend_len = 0;
+		tsr.mode = (uint8_t)mode;
 		tsr.pending = 0;
 		tsr.hot_mods = mods;
 		tsr.hot_scan = scan;
@@ -473,6 +511,9 @@ int main(int argc, char **argv)
 		       "(%u KB buffer, about %u characters).  VBPASTE /U unloads.\n",
 		       new_psp >= 0xA000 ? "high" : "low",
 		       key_name(mods, scan, name), buf_kb, buf_kb * 512u);
+		if (mode != XL_CONVERT) {
+			printf("Characters outside the code page: %s.\n", xl_mode_names[mode]);
+		}
 		fflush(stdout);                         /* _dos_keep doesn't flush */
 		fflush(stderr);
 

@@ -38,6 +38,9 @@
 /** HTML (UTF-8, or UTF-16LE with a byte order mark) to RTF in the Windows
  *  code page cp (upper-half table hi).  @returns bytes written to out
  *  including the NUL, or the size needed when out is 0. */
+/* What html_to_rtf() does with characters outside the code page (XL_*). */
+extern unsigned rtf_xl_mode;
+
 uint32_t html_to_rtf(const uint8_t RTF_HUGE *in, uint32_t cb, uint8_t RTF_HUGE *out,
                      const uint16_t *hi, uint16_t cp);
 

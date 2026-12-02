@@ -19,9 +19,17 @@
  *   VBCLIPW /U     unload a running copy
  *   VBCLIPW /S     show the running copy's connection status
  *
+ * VBCLIPW sits at the bottom of the screen as an icon; clicking it opens a
+ * menu with the settings below and "Make clipboard plain text".
+ *
  * WIN.INI:
  *   [VBCLIP]
- *   CodePage=1252  Windows (ANSI) code page of the text; 1250-1257
+ *   CodePage=1252    Windows (ANSI) code page of the text; 1250-1257
+ *   Unicode=Convert  host characters the code page lacks: Convert (look-
+ *                    alikes, emoji as emoticons), Strip, or Raw (UTF-8)
+ *   TextOnly=0       1: plain text only, no formatted text or pictures
+ *   ShowIcon=1       0: no icon (settings from WIN.INI only)
+ * The menu writes Unicode= and TextOnly= back, so they persist.
  */
 
 #include <string.h>
@@ -29,13 +37,14 @@
 
 #include "shcl.h"
 #include "xlat.h"
+#include "translit.h"
 #include "plat_w16.h"
 #include "dib.h"
 #include "rtf.h"
 
 #define APP_NAME        "VBCLIPW"
 #define APP_TITLE       "VBCLIP clipboard agent"
-#define APP_VERSION     "1.4"
+#define APP_VERSION     "1.5"
 #define CLASS_NAME      "VBClipAgent"
 
 #define TIMER_ID        1
@@ -58,6 +67,17 @@ static UINT      g_reconnect_wait;
 static const uint16_t *g_cp;
 static UINT      g_cpnum;               /* its number, for the RTF header */
 static UINT      g_cf_rtf;              /* registered "Rich Text Format" */
+static unsigned  g_xlmode = XL_CONVERT; /* characters outside the code page */
+static BOOL      g_text_only;           /* plain text only, both ways */
+static BOOL      g_show_icon = TRUE;
+static BOOL      g_own_real;            /* we own the clipboard with real data
+                                           (Make clipboard plain text) */
+
+/* Icon menu (system menu) commands; the low four bits must be 0. */
+#define IDM_CONVERT     0x0100          /* + 0x10 * mode */
+#define IDM_TEXTONLY    0x0140
+#define IDM_PLAIN       0x0150
+#define IDM_STATUS      0x0160
 
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
@@ -151,6 +171,7 @@ static HGLOBAL render_host_text(void)
 	char __huge *out;
 	uint16_t prev;
 	HGLOBAL h;
+	int pass;
 
 	if (!g_connected || read_host(SHCL_FMT_UNICODETEXT, &b, &needed) < 0) {
 		return 0;
@@ -158,47 +179,44 @@ static HGLOBAL render_host_text(void)
 	units = needed / 2;
 	u = (const uint16_t __huge *)b.p;
 
-	/* Pass 1: size, including CRs added in front of bare LFs. */
-	outlen = 0;
-	prev = 0;
-	for (i = 0; i < units && u[i] != 0; i++) {
-		if (u[i] >= 0xDC00 && u[i] <= 0xDFFF && prev >= 0xD800 && prev <= 0xDBFF) {
-			prev = u[i];
-			continue;                   /* low half of a pair: counted already */
-		}
-		if (u[i] == 0x0A && prev != 0x0D) {
-			outlen++;
-		}
-		outlen++;
-		prev = u[i];
-	}
+	/* Pass 0 sizes, pass 1 converts.  CRs go in front of bare LFs; one
+	 * character can become several (look-alikes) or none (Strip). */
+	h = 0;
+	out = 0;
+	for (pass = 0; pass < 2; pass++) {
+		outlen = 0;
+		prev = 0;
+		for (i = 0; i < units && u[i] != 0; i++) {
+			uint16_t c = u[i], lo = i + 1 < units ? u[i + 1] : 0;
+			uint8_t x[XL_MAX];
+			unsigned k, n;
 
-	h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, outlen + 1);
-	if (!h) {
-		wbuf_free(&b);
-		return 0;
-	}
-	out = (char __huge *)GlobalLock(h);
-
-	/* Pass 2: convert. */
-	prev = 0;
-	for (i = 0; i < units && u[i] != 0; i++) {
-		uint16_t c = u[i];
-
-		if (c >= 0xDC00 && c <= 0xDFFF && prev >= 0xD800 && prev <= 0xDBFF) {
+			if (c == 0x0A && prev != 0x0D) {
+				if (pass) {
+					*out++ = '\r';
+				}
+				outlen++;
+			}
+			n = xl_char(g_cp, c, lo, g_xlmode, x);
+			if (XL_PAIR(c, lo)) {
+				i++;
+			}
+			if (pass) {
+				for (k = 0; k < n; k++) {
+					*out++ = (char)x[k];
+				}
+			}
+			outlen += n;
 			prev = c;
-			continue;
 		}
-		if (c >= 0xD800 && c <= 0xDBFF) {
-			*out++ = '?';               /* outside the 16-bit range */
-			prev = c;
-			continue;
+		if (!pass) {
+			h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, outlen + 1);
+			if (!h) {
+				wbuf_free(&b);
+				return 0;
+			}
+			out = (char __huge *)GlobalLock(h);
 		}
-		if (c == 0x0A && prev != 0x0D) {
-			*out++ = '\r';
-		}
-		*out++ = (char)uni_to_cp(g_cp, c);
-		prev = c;
 	}
 	*out = '\0';
 
@@ -293,7 +311,7 @@ static HGLOBAL render_host_rtf(void)
 }
 
 static uint32_t g_host_formats;         /* formats we offered for the host */
-static uint32_t g_pending_formats;
+static uint32_t g_host_all;             /* everything the host has */
 
 /* True if the host's HTML has text in it.  A browser's "Copy Image" offers
  * the picture plus HTML that is only an <img> tag; offering RTF made from
@@ -312,23 +330,30 @@ static BOOL host_html_has_text(void)
 	return n != 0;
 }
 
-/* The host has new clipboard contents: own the Windows clipboard with
- * delayed rendering so nothing is transferred until someone pastes. */
-static void take_host(uint32_t formats)
+/* Owns the Windows clipboard for what the host has (g_host_all), with
+ * delayed rendering so nothing is transferred until someone pastes.  Also
+ * called again when a setting changes, so the next paste follows it. */
+static void offer_host(void)
 {
-	/* With a picture on offer, only offer RTF too if the HTML has text.
-	 * (This reads the HTML now rather than at paste time; it is small.) */
-	if ((formats & SHCL_FMT_HTML) && (formats & SHCL_FMT_BITMAP) &&
-	    !(g_cf_rtf && host_html_has_text())) {
+	uint32_t formats = g_host_all;
+
+	if (g_text_only) {
+		formats &= SHCL_FMT_UNICODETEXT;
+	} else if ((formats & SHCL_FMT_HTML) && (formats & SHCL_FMT_BITMAP) &&
+	           !(g_cf_rtf && host_html_has_text())) {
+		/* With a picture on offer, only offer RTF too if the HTML has
+		 * text.  (This reads the HTML now rather than at paste time.) */
 		formats &= ~SHCL_FMT_HTML;
 	}
 	if (!OpenClipboard(g_hwnd)) {
 		g_take_pending = TRUE;          /* someone has it open; retry */
-		g_pending_formats = formats;
 		return;
 	}
 	g_take_pending = FALSE;
-	EmptyClipboard();
+	EmptyClipboard();                   /* even if nothing is left (a picture
+	                                       with TextOnly): the old contents
+	                                       are out of date */
+	g_own_real = FALSE;
 	g_host_formats = formats;
 	/* Richest first: programs that take RTF look for it before text. */
 	if ((formats & SHCL_FMT_HTML) && g_cf_rtf) {
@@ -344,13 +369,20 @@ static void take_host(uint32_t formats)
 	CloseClipboard();
 }
 
+/* The host has new clipboard contents. */
+static void take_host(uint32_t formats)
+{
+	g_host_all = formats;
+	offer_host();
+}
+
 /* ------------------------------------------------------- Windows -> host */
 
 static void report_windows_clipboard(void)
 {
 	uint32_t formats = 0;
 
-	if (!g_connected || GetClipboardOwner() == g_hwnd) {
+	if (!g_connected || (GetClipboardOwner() == g_hwnd && !g_own_real)) {
 		return;                         /* nothing new, or it's the host's own */
 	}
 	if (IsClipboardFormatAvailable(CF_TEXT) || IsClipboardFormatAvailable(CF_OEMTEXT)) {
@@ -365,6 +397,9 @@ static void report_windows_clipboard(void)
 	}
 	if (g_cf_rtf && IsClipboardFormatAvailable(g_cf_rtf)) {
 		formats |= SHCL_FMT_HTML;
+	}
+	if (g_text_only) {
+		formats &= SHCL_FMT_UNICODETEXT;
 	}
 	/* An empty report is fine: the host ignores it unless the guest owned
 	 * the host clipboard, in which case it correctly clears it. */
@@ -598,7 +633,10 @@ static void answer_host_read(uint32_t fmt)
 	/* Never ask ourselves: if we own the clipboard the data is the host's,
 	 * and rendering it would mean reading from the host while it waits
 	 * for us. */
-	if (GetClipboardOwner() != g_hwnd && OpenClipboard(g_hwnd)) {
+	if (g_text_only) {
+		fmt &= SHCL_FMT_UNICODETEXT;
+	}
+	if ((GetClipboardOwner() != g_hwnd || g_own_real) && OpenClipboard(g_hwnd)) {
 		if (fmt & SHCL_FMT_UNICODETEXT) {
 			fmt = SHCL_FMT_UNICODETEXT;
 			n = guest_text(&b);
@@ -712,7 +750,7 @@ static void on_timer(void)
 	}
 
 	if (g_take_pending) {
-		take_host(g_pending_formats);
+		offer_host();
 	}
 
 	for (n = 0; n < MAX_POLL_MSGS && g_connected && shcl_wait_done(&g_s); n++) {
@@ -741,6 +779,121 @@ static void on_timer(void)
 	}
 }
 
+/* ------------------------------------------------------------- settings */
+
+static void show_title(void)
+{
+	SetWindowText(g_hwnd, g_text_only ? "VBCLIP (text)" : "VBCLIP");
+}
+
+static void update_menu(void)
+{
+	HMENU m = GetSystemMenu(g_hwnd, FALSE);
+	unsigned i;
+
+	for (i = 0; i < XL_MODES; i++) {
+		CheckMenuItem(m, IDM_CONVERT + 0x10 * i,
+		              MF_BYCOMMAND | (i == g_xlmode ? MF_CHECKED : MF_UNCHECKED));
+	}
+	CheckMenuItem(m, IDM_TEXTONLY, MF_BYCOMMAND | (g_text_only ? MF_CHECKED : MF_UNCHECKED));
+}
+
+/* The icon's menu: Windows' system menu, cut down (it can't be restored)
+ * and with our commands added. */
+static void build_menu(void)
+{
+	HMENU m = GetSystemMenu(g_hwnd, FALSE);
+
+	DeleteMenu(m, SC_RESTORE, MF_BYCOMMAND);
+	DeleteMenu(m, SC_SIZE, MF_BYCOMMAND);
+	DeleteMenu(m, SC_MINIMIZE, MF_BYCOMMAND);
+	DeleteMenu(m, SC_MAXIMIZE, MF_BYCOMMAND);
+	AppendMenu(m, MF_SEPARATOR, 0, NULL);
+	AppendMenu(m, MF_STRING | MF_GRAYED, 0, "Host characters not in the code page:");
+	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_CONVERT, "   &Convert to look-alikes");
+	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_STRIP, "   &Strip them");
+	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_RAW, "   Paste &raw UTF-8");
+	AppendMenu(m, MF_SEPARATOR, 0, NULL);
+	AppendMenu(m, MF_STRING, IDM_TEXTONLY, "Plain &text only");
+	AppendMenu(m, MF_STRING, IDM_PLAIN, "Make clipboard &plain text");
+	AppendMenu(m, MF_SEPARATOR, 0, NULL);
+	AppendMenu(m, MF_STRING, IDM_STATUS, "Connection st&atus...");
+	update_menu();
+}
+
+/* After a setting changes: if the clipboard holds the host's data, offer it
+ * again so the next paste follows the new setting; if it holds a Windows
+ * program's, tell the host again what it may have. */
+static void settings_changed(void)
+{
+	if (GetClipboardOwner() == g_hwnd && !g_own_real) {
+		if (g_host_all) {
+			offer_host();
+		}
+	} else {
+		report_windows_clipboard();
+	}
+}
+
+static void set_mode(unsigned mode)
+{
+	g_xlmode = mode;
+	rtf_xl_mode = mode;
+	WriteProfileString("VBCLIP", "Unicode", xl_mode_names[mode]);
+	update_menu();
+	settings_changed();
+}
+
+static void set_text_only(BOOL on)
+{
+	g_text_only = on;
+	WriteProfileString("VBCLIP", "TextOnly", on ? "1" : "0");
+	update_menu();
+	show_title();
+	settings_changed();
+}
+
+/* Replaces whatever is on the clipboard with just its text. */
+static void make_plain(void)
+{
+	HGLOBAL h, copy = 0;
+	const char __huge *src;
+
+	if (!OpenClipboard(g_hwnd)) {
+		MessageBeep(MB_ICONEXCLAMATION);
+		return;
+	}
+	h = GetClipboardData(CF_TEXT);      /* renders the host's text if it's ours */
+	if (h && (src = (const char __huge *)GlobalLock(h)) != 0) {
+		DWORD size = GlobalSize(h), len, i;
+		char __huge *dst;
+
+		for (len = 0; len < size && src[len]; len++) {
+		}
+		copy = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, len + 1);
+		if (copy) {
+			dst = (char __huge *)GlobalLock(copy);
+			for (i = 0; i < len; i++) {
+				dst[i] = src[i];
+			}
+			dst[len] = '\0';
+			GlobalUnlock(copy);
+		}
+		GlobalUnlock(h);
+	}
+	if (copy) {
+		EmptyClipboard();
+		SetClipboardData(CF_TEXT, copy);
+		g_host_all = g_host_formats = 0;
+		g_own_real = TRUE;
+	}
+	CloseClipboard();                   /* WM_DRAWCLIPBOARD then offers the
+	                                       plain text to the host too */
+	if (!copy) {
+		MessageBeep(MB_ICONEXCLAMATION);    /* no text on the clipboard */
+	}
+}
+
 /* --------------------------------------------------------------- window */
 
 LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -761,6 +914,32 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 
 	case WM_TIMER:
 		on_timer();
+		return 0;
+
+	case WM_QUERYOPEN:
+		return 0;                       /* stay an icon */
+
+	case WM_SYSCOMMAND:
+		switch (wp & 0xFFF0) {
+		case IDM_CONVERT + 0x10 * XL_CONVERT:
+		case IDM_CONVERT + 0x10 * XL_STRIP:
+		case IDM_CONVERT + 0x10 * XL_RAW:
+			set_mode(((unsigned)(wp & 0xFFF0) - IDM_CONVERT) >> 4);
+			return 0;
+		case IDM_TEXTONLY:
+			set_text_only(!g_text_only);
+			return 0;
+		case IDM_PLAIN:
+			make_plain();
+			return 0;
+		case IDM_STATUS:
+			PostMessage(hwnd, WM_VBCLIP_STATUS, 0, 0);
+			return 0;
+		}
+		break;
+
+	case WM_DESTROYCLIPBOARD:
+		g_own_real = FALSE;             /* someone else owns it now */
 		return 0;
 
 	case WM_DRAWCLIPBOARD:
@@ -825,7 +1004,7 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		return 0;
 
 	case WM_VBCLIP_STATUS: {
-		static char buf[400];
+		static char buf[500];
 
 		wsprintf(buf,
 		         "Host connection: %s\n\n"
@@ -833,11 +1012,14 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		         "Last drop: %s (status %ld)\n"
 		         "Last connect attempt: status %ld\n"
 		         "Wait errors recovered: %u (last status %ld)\n\n"
-		         "Protocol: %s",
+		         "Protocol: %s\n"
+		         "Characters not in code page %u: %s\n"
+		         "Plain text only: %s",
 		         (LPSTR)(g_connected ? "connected" : "not connected (retrying)"),
 		         g_n_connects, g_n_drops, (LPSTR)g_drop_why, (long)g_drop_rc,
 		         (long)g_connect_rc, g_n_wait_errors, (long)g_wait_rc,
-		         (LPSTR)(g_connected ? (g_s.legacy ? "legacy" : "current") : "-"));
+		         (LPSTR)(g_connected ? (g_s.legacy ? "legacy" : "current") : "-"),
+		         g_cpnum, (LPSTR)xl_mode_names[g_xlmode], (LPSTR)(g_text_only ? "yes" : "no"));
 		MessageBox(hwnd, buf, APP_TITLE " " APP_VERSION, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
@@ -891,7 +1073,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
 		           "VBCLIPW /U\tunload\n"
 		           "VBCLIPW /S\tshow connection status\n\n"
-		           "WIN.INI [VBCLIP] CodePage=1252 sets the Windows code page.",
+		           "Click its icon for settings.  WIN.INI [VBCLIP]: CodePage=1252,\n"
+		           "Unicode=Convert|Strip|Raw, TextOnly=0|1, ShowIcon=0|1.",
 		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
@@ -924,18 +1107,40 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	}
 	g_cpnum = cp;
 	g_cf_rtf = RegisterClipboardFormat("Rich Text Format");
+	{
+		char mode[16];
+		int m;
+
+		GetProfileString("VBCLIP", "Unicode", "Convert", mode, sizeof(mode));
+		m = xl_parse_mode(mode);
+		g_xlmode = m < 0 ? XL_CONVERT : (unsigned)m;
+		rtf_xl_mode = g_xlmode;
+	}
+	g_text_only = GetProfileInt("VBCLIP", "TextOnly", 0) != 0;
+	g_show_icon = GetProfileInt("VBCLIP", "ShowIcon", 1) != 0;
 
 	memset(&wc, 0, sizeof(wc));
 	wc.lpfnWndProc = AgentWndProc;
 	wc.hInstance = inst;
+	wc.hIcon = LoadIcon(inst, "VBCLIPW");
+	wc.hCursor = LoadCursor(0, IDC_ARROW);
+	wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
 	wc.lpszClassName = CLASS_NAME;
 	if (!RegisterClass(&wc)) {
 		return 1;
 	}
-	/* Never shown: a hidden top-level window. */
-	if (!CreateWindow(CLASS_NAME, APP_TITLE, WS_OVERLAPPED, 0, 0, 0, 0,
-	                  0, 0, inst, NULL)) {
-		return 1;
+	if (g_show_icon) {
+		/* Lives as an icon; clicking it opens the settings menu. */
+		if (!CreateWindow(CLASS_NAME, "VBCLIP", WS_OVERLAPPEDWINDOW,
+		                  CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, 0, 0, inst, NULL)) {
+			return 1;
+		}
+		build_menu();
+		show_title();
+		ShowWindow(g_hwnd, SW_SHOWMINNOACTIVE);
+	} else if (!CreateWindow(CLASS_NAME, APP_TITLE, WS_OVERLAPPED, 0, 0, 0, 0,
+	                         0, 0, inst, NULL)) {
+		return 1;                       /* never shown: a hidden window */
 	}
 
 	while (GetMessage(&m, 0, 0, 0)) {

@@ -13,7 +13,8 @@ Guest Additions, network or TSR needed.
   clipboard automatically -- text, formatted text (RTF for WordPerfect and
   Word, HTML on the host) and images (screenshots, Paintbrush pictures) --
   copy in Windows, paste on the host, and back
-* Converts Unicode to and from DOS and Windows code pages (437, 850, 1252, ...)
+* Converts Unicode to and from DOS and Windows code pages (437, 850, 1252, ...),
+  with ASCII look-alikes for everything else -- even emoji become emoticons
 * Handles big pastes (megabytes) through XMS in plain DOS
 * Open source (GPL), built with Open Watcom
 
@@ -44,6 +45,7 @@ VBCLIP /F *.TXT      put DOS files (or folders) on the host clipboard
 | `/O` | With `/F`: replace files that already exist |
 | `/W` | Use the Windows clipboard instead of the host's (DOS box under Windows) |
 | `/C:nnn` | Use code page *nnn* instead of the active one |
+| `/X:mode` | Pasting: what to do with characters the code page lacks -- `CONVERT` (default), `STRIP` or `RAW` (see *Text conversion*) |
 | `/Q` | Quiet: no status messages |
 | `/?` | Help |
 
@@ -112,7 +114,7 @@ and in the VM window under Devices > Shared Clipboard > File Transfers.
 
 ## Paste into any DOS program: VBPASTE
 
-`VBPASTE.EXE` is a small TSR (under 4 KB plus its paste buffer) that moves
+`VBPASTE.EXE` is a small TSR (about 7 KB plus its paste buffer) that moves
 itself into upper memory when there is room.  Load it, then press
 **Ctrl+Alt+V** in any DOS program and the host clipboard is typed in as if
 from the keyboard.  Press the hotkey again to stop a long paste.
@@ -123,8 +125,12 @@ VBPASTE /K:ALT+F12    another hotkey: CTRL, ALT, SHIFT + letter, digit, F1-F12
 VBPASTE /B:16         paste buffer in KB (2-48, default 8 = about 4000 characters)
 VBPASTE /R:4          type more slowly, for programs that drop keys (1-15)
 VBPASTE /L            stay in conventional memory
+VBPASTE /X:STRIP      characters the code page lacks: CONVERT, STRIP or RAW
 VBPASTE /U            unload
 ```
+
+Running `VBPASTE /X:mode` again while it is loaded changes the loaded
+copy's mode on the spot (see *Text conversion*).
 
 When nothing can be typed, VBPASTE beeps and shows the reason in white on
 red at the top right of the screen for a few seconds -- no text on the host
@@ -186,7 +192,8 @@ the way Guest Additions do on newer Windows:
   the pictures' web addresses.  Copy a picture on its own (Firefox's "Copy
   Image") to paste it -- VBCLIPW then offers only the picture, not an
   empty RTF.  Characters outside the
-  Windows code page become "?".  VBCLIPW writes only RTF that Word 2/6-era
+  Windows code page are converted as set in the icon menu (see *Text
+  conversion*).  VBCLIPW writes only RTF that Word 2/6-era
   programs know, so older programs drop what they can't show instead of
   misreading it (a link shows as its text, for example).  Firefox only puts
   colours and fonts on the clipboard when the page sets them on the text
@@ -195,17 +202,35 @@ the way Guest Additions do on newer Windows:
   offered alongside, so Notepad and other programs paste as before.  Write
   3.1 doesn't use RTF on the clipboard and pastes plain text.
 
-Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It has
-no window; `VBCLIPW /U` unloads it and `VBCLIPW /S` shows whether it is
-connected to the host.  If Windows uses a code page other than
-1252 (Western European), set it in `WIN.INI`:
+Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It
+sits at the bottom of the screen as an icon labelled **VBCLIP**; click it
+for its menu:
+
+* **Host characters not in the code page:** *Convert to look-alikes*,
+  *Strip them* or *Paste raw UTF-8* (see *Text conversion*).
+* **Plain text only:** pass only plain text, both ways -- no formatted
+  text, no pictures.  The icon then reads *VBCLIP (text)*.  Handy as a
+  standing "paste as text" for a while.
+* **Make clipboard plain text:** strip what is on the clipboard right now
+  down to its text, once -- click it, then paste.  The nearest Windows 3.1
+  gets to "Paste as text".  The settings stay as they are.
+* **Connection status:** whether VBCLIPW is connected to the host.
+* **Close:** unload VBCLIPW.
+
+Settings chosen in the menu take effect at once -- the next paste follows
+them, even for something already copied -- and are saved in `WIN.INI`, so
+they stay after Windows restarts.  `VBCLIPW /U` also unloads it and
+`VBCLIPW /S` shows the connection status.
+
+The settings live in the `[VBCLIP]` section of `WIN.INI`:
 
 ```
 [VBCLIP]
-CodePage=1250
+CodePage=1252       Windows code page, 1250-1257 (default 1252, Western)
+Unicode=Convert     Convert, Strip or Raw
+TextOnly=0          1 = plain text only
+ShowIcon=1          0 = no icon: VBCLIPW runs hidden, set things here
 ```
-
-Supported: 1250-1257.
 
 To update VBCLIPW, unload it first (`VBCLIPW /U` from File > Run), then
 copy the new file.  Windows 3.x locks a running program's file, and while a
@@ -238,11 +263,30 @@ clipboard protocol it falls back to the older one (untested).
 
 ## Text conversion
 
-Host text is Unicode.  VBCLIP converts to and from the active DOS code page
-(437, 737, 775, 850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 866, 869),
-turns Unix line endings into CR LF on paste, and maps common typographic
-characters (curly quotes, dashes, non-breaking spaces) to plain ASCII.
-Characters with no equivalent become `?`.
+Host text is Unicode.  VBCLIP, VBPASTE and VBCLIPW convert it to the
+guest's code page -- the active DOS code page (437, 737, 775, 850, 852,
+855, 857, 858, 860, 861, 862, 863, 865, 866, 869) or the Windows one
+(1250-1257) -- and turn Unix line endings into CR LF.  Characters the code
+page has always come through exactly.  For the rest there are three
+modes:
+
+| Mode | What happens to characters the code page lacks |
+| --- | --- |
+| **Convert** (default) | Closest ASCII look-alike: curly quotes and dashes become `"` `'` `-`, `…` becomes `...`, `™` `(TM)`, `€` `EUR`, `→` `->`, `½` `1/2`, ligatures are spelled out (`ß` `ss`, `œ` `oe`), accents a code page lacks are dropped (`ł` `l`, `ő` `o`, Vietnamese letters to their base), and common emoji become emoticons (🙂 `:)`, 😀 `:-D`, 😉 `;)`, 😢 `:'(`, ❤ `<3`, 👍 `(y)`).  Anything else becomes `?`. |
+| **Strip** | Left out. |
+| **Raw** | The host's UTF-8 bytes, unchanged (they show as odd characters in DOS and Windows 3.x programs). |
+
+Choose the mode with `/X:CONVERT`, `/X:STRIP` or `/X:RAW` on VBCLIP and
+VBPASTE (the first letter is enough), or set your default once in
+`AUTOEXEC.BAT` -- both read it:
+
+```
+SET VBCLIP=/X:STRIP
+```
+
+A `/X` on the command line wins over the variable.  In Windows, use
+VBCLIPW's icon menu or `Unicode=` in `WIN.INI`.  Text going to the host is
+never changed: every code page character has a Unicode equivalent.
 
 ## Big pastes
 
@@ -284,8 +328,10 @@ wmake vbclipw.exe     # just the Windows agent
 `tools/gencp.py` regenerates `src/cptab.c` from Python's code page tables.
 `tests/test_dib.py` tests the image converter natively (needs gcc and
 Pillow; ImageMagick adds more cases).  `tests/test_rtf.py` tests the
-HTML/RTF converters (needs gcc and LibreOffice).
-`tools/mkdist.sh` builds the release zip.
+HTML/RTF converters (needs gcc and LibreOffice).  `tests/test_translit.c`
+tests the character conversion (build commands at its top).
+`tools/mkicon.py` draws VBCLIPW's icon.  `tools/mkdist.sh` builds the
+release zip.
 
 For shells that can't redirect standard error (DOSBox), build with
 `-dVBCLIP_MSG_STDOUT` to send status messages to standard output.

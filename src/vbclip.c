@@ -25,6 +25,7 @@
 
 #include "shcl.h"
 #include "xlat.h"
+#include "translit.h"
 #include "dosmem.h"
 #include "xms.h"
 #include "winclip.h"
@@ -43,6 +44,7 @@
 #define EXIT_ERROR      2
 
 static const uint16_t *g_cp;
+static unsigned g_xlmode = XL_CONVERT; /* /X: characters outside the code page */
 static uint16_t g_cpnum;
 static int g_quiet;
 static int g_force_windows;             /* /W: use the Windows clipboard */
@@ -80,6 +82,9 @@ static void usage(void)
 		"  /O      With /F: replace existing files\n"
 		"  /W      Use the Windows clipboard instead of the host's (DOS box)\n"
 		"  /C:nnn  Use code page nnn instead of the active one\n"
+		"  /X:mode Pasting, characters the code page lacks: CONVERT to look-alikes\n"
+		"          (default), STRIP them, or RAW (UTF-8).  SET VBCLIP=/X:mode\n"
+		"          sets your default.\n"
 		"  /Q      Quiet: no status messages\n"
 		"\n"
 		"Exit codes: 0 done, 1 host clipboard has no text (/F: no files), 2 error.\n"
@@ -243,9 +248,19 @@ static void out_byte(char c)
 /* UTF-16 to code page, fed one chunk at a time. */
 typedef struct {
 	uint16_t prev;
-	int      skip_low;              /* next unit is the low half of a pair */
+	uint16_t high;                  /* high surrogate waiting for its pair */
 	int      done;                  /* saw the terminating NUL */
 } u16out_t;
+
+static void emit_char(uint16_t u, uint16_t lo)
+{
+	uint8_t b[XL_MAX];
+	unsigned k, n = xl_char(g_cp, u, lo, g_xlmode, b);
+
+	for (k = 0; k < n; k++) {
+		out_byte((char)b[k]);
+	}
+}
 
 static void emit_units(u16out_t *st, const uint16_t __far *p, unsigned n)
 {
@@ -254,9 +269,13 @@ static void emit_units(u16out_t *st, const uint16_t __far *p, unsigned n)
 	for (i = 0; i < n && !st->done; i++) {
 		uint16_t u = p[i];
 
-		if (st->skip_low) {
-			st->skip_low = 0;
-			if (u >= 0xDC00 && u <= 0xDFFF) {
+		if (st->high) {
+			uint16_t h = st->high;
+
+			st->high = 0;
+			emit_char(h, u);
+			st->prev = h;
+			if (XL_PAIR(h, u)) {
 				continue;
 			}
 		}
@@ -265,17 +284,25 @@ static void emit_units(u16out_t *st, const uint16_t __far *p, unsigned n)
 			break;
 		}
 		if (u >= 0xD800 && u <= 0xDBFF) {
-			out_byte('?');              /* astral plane character */
-			st->skip_low = 1;
-			st->prev = u;
+			st->high = u;               /* may pair with the next chunk */
 			continue;
 		}
 		if (u == 0x0A && st->prev != 0x0D) {
 			out_byte('\r');             /* Unix line endings -> DOS */
 		}
-		out_byte((char)uni_to_cp(g_cp, u));
+		emit_char(u, 0);
 		st->prev = u;
 	}
+}
+
+/* Flushes a high surrogate left at the very end. */
+static void emit_end(u16out_t *st)
+{
+	if (st->high) {
+		emit_char(st->high, 0);
+		st->high = 0;
+	}
+	out_flush();
 }
 
 /* Reads host text into conventional memory (phys == 0) or into a physically
@@ -392,7 +419,7 @@ static int paste_via_xms(shcl_t *s, uint32_t cb)
 		emit_units(&st, (const uint16_t __far *)lin_ptr(chunk), n);
 		off += n;
 	}
-	out_flush();
+	emit_end(&st);
 	dos_free(chunk);
 	xms_release(handle);
 	return EXIT_OK;
@@ -496,7 +523,7 @@ static int do_paste(void)
 			off += n;
 		}
 	}
-	out_flush();
+	emit_end(&st);
 	dos_free(buf);
 	return EXIT_OK;
 }
@@ -738,7 +765,7 @@ static int do_copy(void)
 int main(int argc, char **argv)
 {
 	int paste = 0, files = 0, list = 0, overwrite = 0, verbose = 0;
-	int i, nnames = 0;
+	int i, nnames = 0, xlmode = -1;
 	char **names = (char **)malloc(sizeof(char *) * (argc + 1));
 
 	g_cpnum = 0;
@@ -778,10 +805,24 @@ int main(int argc, char **argv)
 		case 'C':
 			g_cpnum = (uint16_t)atoi(a[2] == ':' ? a + 3 : a + 2);
 			break;
+		case 'X':
+			xlmode = xl_parse_mode(a[2] == ':' ? a + 3 : a + 2);
+			if (xlmode < 0) {
+				fputs("VBCLIP: /X must be CONVERT, STRIP or RAW\n", stderr);
+				return EXIT_ERROR;
+			}
+			break;
 		default:
 			usage();
 			return a[1] == '?' ? EXIT_OK : EXIT_ERROR;
 		}
+	}
+
+	if (xlmode < 0) {
+		xlmode = xl_env_mode();
+	}
+	if (xlmode >= 0) {
+		g_xlmode = (unsigned)xlmode;
 	}
 
 	signal(SIGINT, on_break);

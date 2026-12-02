@@ -12,6 +12,7 @@
 #include <string.h>
 #include "rtf.h"
 #include "xlat.h"
+#include "translit.h"
 
 #define H RTF_HUGE
 
@@ -493,6 +494,7 @@ static int row_cells;           /* cells in the current tab-separated row */
 static int pre_skip_nl;         /* drop a newline right after <pre> */
 
 static const uint16_t *g_hi;
+unsigned rtf_xl_mode = XL_CONVERT;
 static int collecting;          /* first pass: gather colours, fonts, tables */
 static uint32_t g_textn;        /* visible characters written */
 
@@ -1545,20 +1547,40 @@ static void text_char(uint32_t c)
 		return;
 	}
 	/* Not in the code page: RTF's own names for the common ones. */
-	switch (c) {
-	case 0x2013: puts_("\\endash "); return;
-	case 0x2014: puts_("\\emdash "); return;
-	case 0x2018: puts_("\\lquote "); return;
-	case 0x2019: puts_("\\rquote "); return;
-	case 0x201C: puts_("\\ldblquote "); return;
-	case 0x201D: puts_("\\rdblquote "); return;
-	case 0x2022: puts_("\\bullet "); return;
+	if (rtf_xl_mode == XL_CONVERT) {
+		switch (c) {
+		case 0x2013: puts_("\\endash "); return;
+		case 0x2014: puts_("\\emdash "); return;
+		case 0x2018: puts_("\\lquote "); return;
+		case 0x2019: puts_("\\rquote "); return;
+		case 0x201C: puts_("\\ldblquote "); return;
+		case 0x201D: puts_("\\rdblquote "); return;
+		case 0x2022: puts_("\\bullet "); return;
+		}
 	}
-	if (b >= 0x80) {
-		puts_("\\'");
-		put_hex2(b);
-	} else {
-		put((char)b);
+	{
+		uint8_t x[XL_MAX];
+		uint16_t u = (uint16_t)c, lo = 0;
+		unsigned k, n;
+
+		if (c >= 0x10000UL) {
+			u = (uint16_t)(0xD800 + ((c - 0x10000UL) >> 10));
+			lo = (uint16_t)(0xDC00 + (c & 0x3FF));
+		}
+		n = xl_char(g_hi, u, lo, rtf_xl_mode, x);
+		for (k = 0; k < n; k++) {
+			if (x[k] >= 0x80) {
+				puts_("\\'");
+				put_hex2(x[k]);
+			} else if (x[k] == '\\' || x[k] == '{' || x[k] == '}') {
+				put('\\');
+				put((char)x[k]);
+			} else if (x[k] == '\n') {
+				puts_("\\line ");
+			} else if (x[k] >= 0x20) {
+				put((char)x[k]);
+			}
+		}
 	}
 }
 

@@ -289,51 +289,37 @@ static int32_t host_read_text(void)
 
 /* --- text ------------------------------------------------------------------- */
 
-static uint8_t to_cp(uint16_t u)
-{
-	unsigned i;
+/* The host text stays UTF-16 in the buffer and is converted one character
+ * at a time while typing: a look-alike can be longer than the character. */
 
-	if (u < 0x80) {
-		return (uint8_t)u;
-	}
-	for (i = 0; i < 128; i++) {
-		if (tsr.cp[i] == u) {
-			return (uint8_t)(0x80 + i);
-		}
-	}
-	switch (u) {
-	case 0x00A0: case 0x2002: case 0x2003: case 0x2009:
-		return ' ';
-	case 0x2018: case 0x2019: case 0x201A: case 0x2032:
-		return '\'';
-	case 0x201C: case 0x201D: case 0x201E: case 0x2033:
-		return '"';
-	case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2212:
-		return '-';
-	case 0x2022:
-		return '*';
-	}
-	return '?';
+static uint16_t unit(uint16_t i)
+{
+	return (uint16_t)tsr.buf[i * 2] | ((uint16_t)tsr.buf[i * 2 + 1] << 8);
 }
 
-/* UTF-16 in the buffer -> code page bytes at its start; returns the count. */
-static uint16_t convert(uint16_t units)
+static uint8_t pasting(void)
 {
-	uint8_t __far *b = tsr.buf;
-	uint16_t i, o = 0;
+	return tsr.pend_pos < tsr.pend_len || tsr.feed_pos < tsr.feed_len;
+}
 
-	for (i = 0; i < units; i++) {
-		uint16_t u = (uint16_t)b[i * 2] | ((uint16_t)b[i * 2 + 1] << 8);
+/* Next byte to type, or -1 when the text is used up. */
+static int next_byte(void)
+{
+	while (tsr.pend_pos >= tsr.pend_len) {
+		uint16_t u, lo;
 
-		if (u == 0) {
-			break;
+		if (tsr.feed_pos >= tsr.feed_len) {
+			return -1;
 		}
-		if (u >= 0xDC00 && u <= 0xDFFF) {
-			continue;                           /* low half: already a '?' */
+		u = unit(tsr.feed_pos++);
+		lo = tsr.feed_pos < tsr.feed_len ? unit(tsr.feed_pos) : 0;
+		if (XL_PAIR(u, lo)) {
+			tsr.feed_pos++;
 		}
-		b[o++] = (u >= 0xD800 && u <= 0xDBFF) ? '?' : to_cp(u);
+		tsr.pend_len = (uint8_t)xl_char(tsr.cp, u, lo, tsr.mode, tsr.pend);
+		tsr.pend_pos = 0;
 	}
-	return o;
+	return tsr.pend[tsr.pend_pos++];
 }
 
 /* --- fetching (runs on the private stack, interrupts on) -------------------- */
@@ -385,9 +371,16 @@ static void fetch(void)
 		beep(1, msg_no_text);
 		return;
 	}
-	tsr.last_char = 0;
-	tsr.feed_pos = 0;
-	tsr.feed_len = convert((uint16_t)tsr.needed >> 1);
+	{
+		uint16_t n = (uint16_t)(tsr.needed >> 1), i;
+
+		for (i = 0; i < n && unit(i) != 0; i++) {
+		}
+		tsr.last_char = 0;
+		tsr.pend_pos = tsr.pend_len = 0;
+		tsr.feed_pos = 0;
+		tsr.feed_len = i;               /* up to the terminating NUL */
+	}
 }
 
 /* --- feeding the keyboard buffer -------------------------------------------- */
@@ -442,8 +435,9 @@ static void feed(void)
 		start = 0x1E;
 		end = 0x3E;
 	}
-	while (n < tsr.rate && tsr.feed_pos < tsr.feed_len) {
+	while (n < tsr.rate && pasting()) {
 		uint16_t head, tail, next, key;
+		int c;
 
 		cli();
 		head = BDA16(0x1A);
@@ -456,7 +450,12 @@ static void feed(void)
 			sti();
 			break;                              /* buffer full: next tick */
 		}
-		key = key_for(tsr.buf[tsr.feed_pos++]);
+		c = next_byte();
+		if (c < 0) {
+			sti();
+			break;
+		}
+		key = key_for((uint8_t)c);
 		if (key) {
 			BDA16(tail) = key;
 			BDA16(0x1C) = next;
@@ -484,7 +483,7 @@ void tsr_tick(void)
 		call_on_stack(fetch, get_ds(),
 		              (uint16_t)(uintptr_t)(tsr.stack + TSR_STACK_SIZE - 2));
 	}
-	if (tsr.feed_pos < tsr.feed_len) {
+	if (pasting()) {
 		feed();
 	}
 
@@ -518,8 +517,9 @@ void tsr_kbd_post(uint8_t hit)
 		BDA16(0x1C) = tsr.tail_before;
 	}
 	sti();
-	if (tsr.feed_pos < tsr.feed_len) {
+	if (pasting()) {
 		tsr.feed_len = tsr.feed_pos;            /* pressed again: stop */
+		tsr.pend_len = tsr.pend_pos;
 	} else {
 		tsr.pending = 1;
 	}

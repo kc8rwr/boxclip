@@ -6,6 +6,11 @@
 
 #include "cptab.h"
 #include "xlat.h"
+#include "translit.h"
+
+#ifndef VBCLIP_WIN
+#include <stdlib.h>
+#endif
 
 const uint16_t *cp_table(uint16_t cp)
 {
@@ -62,3 +67,46 @@ uint8_t uni_to_cp(const uint16_t *hi, uint16_t u)
 	}
 	return '?';
 }
+
+const char *const xl_mode_names[XL_MODES] = { "Convert", "Strip", "Raw" };
+
+int xl_parse_mode(const char *s)
+{
+	int m;
+
+	for (m = 0; m < XL_MODES; m++) {
+		const char *a = s, *b = xl_mode_names[m];
+
+		while (*a && *b && (*a | 0x20) == (*b | 0x20)) {
+			a++;
+			b++;
+		}
+		if (!*a && a != s) {
+			return m;                   /* the name or a start of it */
+		}
+	}
+	return -1;
+}
+
+#ifndef VBCLIP_WIN
+int xl_env_mode(void)
+{
+	const char *e = getenv("VBCLIP");
+
+	while (e && *e) {
+		if ((e[0] == '/' || e[0] == '-') && (e[1] | 0x20) == 'x' && e[2] == ':') {
+			char buf[12];
+			unsigned n = 0;
+
+			e += 3;
+			while (*e && *e != ' ' && *e != '/' && n < sizeof(buf) - 1) {
+				buf[n++] = *e++;
+			}
+			buf[n] = 0;
+			return xl_parse_mode(buf);
+		}
+		e++;
+	}
+	return -1;
+}
+#endif

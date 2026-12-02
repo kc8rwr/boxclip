@@ -17,7 +17,7 @@ subprocess.check_call(["gcc", "-O1", "-g", "-fsanitize=address,undefined", "-fno
                        "-Wall", "-Wextra", "-Werror", "-DVBCLIP_WIN", "-I", os.path.join(TOP, "src"),
                        "-o", exe, os.path.join(HERE, "rtfconv.c"),
                        os.path.join(TOP, "src", "rtf.c"), os.path.join(TOP, "src", "xlat.c"),
-                       os.path.join(TOP, "src", "cptab.c")])
+                       os.path.join(TOP, "src", "cptab.c"), os.path.join(TOP, "src", "translit.c")])
 
 failures = 0
 counter = [0]
@@ -143,7 +143,7 @@ check("list items", "•\tone" in text and "•\ttwo styled" in text and "1.\ta"
 check("pre keeps lines", "line 1\n  indented\ttab\n\nafter blank" in text, repr(text))
 check("table rows", b"\\trowd" in rtf and rtf.count(b"\\cell ") == 4 and rtf.count(b"\\row") == 2, repr(rtf))
 check("br is a line break", "centred\nsecond line" in text or "centred second line" in text, repr(text))
-check("unknown characters become ?", "emoji ? ?mega" in text, repr(text))
+check("emoji become emoticons, unknowns ?", "emoji :-D ?mega" in text, repr(text))
 
 h = lo_html(rtf)
 lp = Struct()
