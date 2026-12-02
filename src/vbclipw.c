@@ -543,6 +543,19 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
 	(void)show;
 
+	if (has_switch(cmd, '?')) {
+		MessageBox(0,
+		           "VBCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
+		           "the VirtualBox host (text).\n\n"
+		           "Run these from File > Run, not a DOS box.\n\n"
+		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
+		           "VBCLIPW /U\tunload\n"
+		           "VBCLIPW /S\tshow connection status\n\n"
+		           "WIN.INI [VBCLIP] CodePage=1252 sets the Windows code page.",
+		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
+		return 0;
+	}
+
 	if (has_switch(cmd, 'S')) {
 		if (running) {
 			PostMessage(running, WM_VBCLIP_STATUS, 0, 0);
@@ -562,18 +575,6 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		           "Use VBCLIPW /U to unload it.", APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
-	if (has_switch(cmd, '?')) {
-		MessageBox(0,
-		           "VBCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
-		           "the VirtualBox host (text).\n\n"
-		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
-		           "VBCLIPW /U\tunload\n"
-		           "VBCLIPW /S\tshow connection status\n\n"
-		           "WIN.INI [VBCLIP] CodePage=1252 sets the Windows code page.",
-		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
-		return 0;
-	}
-
 	g_inst = inst;
 	cp = GetProfileInt("VBCLIP", "CodePage", 1252);
 	g_cp = cp_table((uint16_t)cp);
