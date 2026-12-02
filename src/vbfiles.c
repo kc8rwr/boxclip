@@ -14,6 +14,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <bios.h>
 #include <dos.h>
 #include <direct.h>
 #include <fcntl.h>
@@ -1239,19 +1240,14 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 
 static int key_hit(volatile int *brk)
 {
-	union REGS r;
-
 	if (brk && *brk) {
 		return 1;
 	}
-	r.h.ah = 0x01;                      /* keystroke waiting? */
-	int86(0x16, &r, &r);
-	if (r.x.cflag & INTR_ZF) {
-		return 0;
+	if (_bios_keybrd(_KEYBRD_READY)) {
+		_bios_keybrd(_KEYBRD_READ);     /* eat the key */
+		return 1;
 	}
-	r.h.ah = 0x00;
-	int86(0x16, &r, &r);
-	return 1;
+	return 0;
 }
 
 int files_send(const vbfiles_opts_t *o, int argc, char **argv)
