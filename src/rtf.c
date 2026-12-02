@@ -315,115 +315,120 @@ enum {
 	K_PRE,
 	K_CELL,         /* td / th */
 	K_ROW,          /* tr */
+	K_TABLE,
 	K_SKIP,         /* contents ignored (head, svg, ...) */
 	K_RAW,          /* contents ignored up to the end tag (script, style, ...) */
 	K_VOID,         /* no end tag (img, meta, ...) */
 	K_BR,
 	K_HR,
-	K_OTHER         /* no effect, but nests (span, a, table, ...) */
+	K_OTHER         /* no effect of its own, but nests (span, a, font, ...) */
 };
 
 /* Paragraph spacing styles. */
 enum { SP_NONE, SP_PARA, SP_HEAD };
+
+/* Generic fonts: the first three entries of the RTF font table. */
+enum { F_SERIF, F_MONO, F_SANS };
 
 typedef struct {
 	const char *name;
 	uint8_t kind;
 	int8_t bold, italic, under, strike;
 	int8_t vpos;            /* 1 super, 2 sub, 0 normal, -1 unchanged */
-	int8_t font;            /* 1 serif, 2 mono, 3 sans, -1 unchanged */
+	int8_t font;            /* F_xxx, -1 unchanged */
 	uint8_t size;           /* half points, 0 unchanged */
 	uint8_t space;          /* SP_xxx */
 } elem_t;
 
 #define U -1
 static const elem_t elems[] = {
-	/* name       kind      b  i  u  s  v  f  size sp */
-	{ "b",        K_INLINE, 1, U, U, U, U, U, 0, 0 },
-	{ "strong",   K_INLINE, 1, U, U, U, U, U, 0, 0 },
-	{ "i",        K_INLINE, U, 1, U, U, U, U, 0, 0 },
-	{ "em",       K_INLINE, U, 1, U, U, U, U, 0, 0 },
-	{ "cite",     K_INLINE, U, 1, U, U, U, U, 0, 0 },
-	{ "var",      K_INLINE, U, 1, U, U, U, U, 0, 0 },
-	{ "dfn",      K_INLINE, U, 1, U, U, U, U, 0, 0 },
-	{ "address",  K_BLOCK,  U, 1, U, U, U, U, 0, 0 },
-	{ "u",        K_INLINE, U, U, 1, U, U, U, 0, 0 },
-	{ "ins",      K_INLINE, U, U, 1, U, U, U, 0, 0 },
-	{ "s",        K_INLINE, U, U, U, 1, U, U, 0, 0 },
-	{ "strike",   K_INLINE, U, U, U, 1, U, U, 0, 0 },
-	{ "del",      K_INLINE, U, U, U, 1, U, U, 0, 0 },
-	{ "sup",      K_INLINE, U, U, U, U, 1, U, 0, 0 },
-	{ "sub",      K_INLINE, U, U, U, U, 2, U, 0, 0 },
-	{ "code",     K_INLINE, U, U, U, U, U, 2, 0, 0 },
-	{ "tt",       K_INLINE, U, U, U, U, U, 2, 0, 0 },
-	{ "kbd",      K_INLINE, U, U, U, U, U, 2, 0, 0 },
-	{ "samp",     K_INLINE, U, U, U, U, U, 2, 0, 0 },
-	{ "small",    K_INLINE, U, U, U, U, U, U, 20, 0 },
-	{ "big",      K_INLINE, U, U, U, U, U, U, 28, 0 },
-	{ "h1",       K_BLOCK,  1, U, U, U, U, U, 36, SP_HEAD },
-	{ "h2",       K_BLOCK,  1, U, U, U, U, U, 30, SP_HEAD },
-	{ "h3",       K_BLOCK,  1, U, U, U, U, U, 26, SP_HEAD },
-	{ "h4",       K_BLOCK,  1, U, U, U, U, U, 24, SP_HEAD },
-	{ "h5",       K_BLOCK,  1, U, U, U, U, U, 20, SP_HEAD },
-	{ "h6",       K_BLOCK,  1, U, U, U, U, U, 18, SP_HEAD },
-	{ "p",        K_BLOCK,  U, U, U, U, U, U, 0, SP_PARA },
-	{ "div",      K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "blockquote", K_BLOCK, U, U, U, U, U, U, 0, SP_PARA },
-	{ "center",   K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "section",  K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "article",  K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "header",   K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "footer",   K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "main",     K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "nav",      K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "aside",    K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "figure",   K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "figcaption", K_BLOCK, U, U, U, U, U, U, 0, 0 },
-	{ "dl",       K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "dt",       K_BLOCK,  1, U, U, U, U, U, 0, 0 },
-	{ "dd",       K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "caption",  K_BLOCK,  1, U, U, U, U, U, 0, 0 },
-	{ "table",    K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "form",     K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "fieldset", K_BLOCK,  U, U, U, U, U, U, 0, 0 },
-	{ "legend",   K_BLOCK,  1, U, U, U, U, U, 0, 0 },
-	{ "ul",       K_LIST,   U, U, U, U, U, U, 0, 0 },
-	{ "ol",       K_LIST,   U, U, U, U, U, U, 0, 0 },
-	{ "menu",     K_LIST,   U, U, U, U, U, U, 0, 0 },
-	{ "dir",      K_LIST,   U, U, U, U, U, U, 0, 0 },
-	{ "li",       K_ITEM,   U, U, U, U, U, U, 0, 0 },
-	{ "pre",      K_PRE,    U, U, U, U, U, 2, 0, 0 },
-	{ "listing",  K_PRE,    U, U, U, U, U, 2, 0, 0 },
-	{ "xmp",      K_PRE,    U, U, U, U, U, 2, 0, 0 },
-	{ "td",       K_CELL,   U, U, U, U, U, U, 0, 0 },
-	{ "th",       K_CELL,   1, U, U, U, U, U, 0, 0 },
-	{ "tr",       K_ROW,    U, U, U, U, U, U, 0, 0 },
-	{ "head",     K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "svg",      K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "math",     K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "select",   K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "object",   K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "noscript", K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "template", K_SKIP,   U, U, U, U, U, U, 0, 0 },
-	{ "script",   K_RAW,    U, U, U, U, U, U, 0, 0 },
-	{ "style",    K_RAW,    U, U, U, U, U, U, 0, 0 },
-	{ "title",    K_RAW,    U, U, U, U, U, U, 0, 0 },
-	{ "textarea", K_RAW,    U, U, U, U, U, U, 0, 0 },
-	{ "br",       K_BR,     U, U, U, U, U, U, 0, 0 },
-	{ "hr",       K_HR,     U, U, U, U, U, U, 0, 0 },
-	{ "img",      K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "meta",     K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "link",     K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "input",    K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "wbr",      K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "col",      K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "area",     K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "base",     K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "source",   K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "embed",    K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "param",    K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ "track",    K_VOID,   U, U, U, U, U, U, 0, 0 },
-	{ 0,          K_OTHER,  U, U, U, U, U, U, 0, 0 }   /* anything else */
+	/* name       kind      b  i  u  s  v  f       size sp */
+	{ "b",        K_INLINE, 1, U, U, U, U, U,      0, 0 },
+	{ "strong",   K_INLINE, 1, U, U, U, U, U,      0, 0 },
+	{ "i",        K_INLINE, U, 1, U, U, U, U,      0, 0 },
+	{ "em",       K_INLINE, U, 1, U, U, U, U,      0, 0 },
+	{ "cite",     K_INLINE, U, 1, U, U, U, U,      0, 0 },
+	{ "var",      K_INLINE, U, 1, U, U, U, U,      0, 0 },
+	{ "dfn",      K_INLINE, U, 1, U, U, U, U,      0, 0 },
+	{ "address",  K_BLOCK,  U, 1, U, U, U, U,      0, 0 },
+	{ "u",        K_INLINE, U, U, 1, U, U, U,      0, 0 },
+	{ "ins",      K_INLINE, U, U, 1, U, U, U,      0, 0 },
+	{ "s",        K_INLINE, U, U, U, 1, U, U,      0, 0 },
+	{ "strike",   K_INLINE, U, U, U, 1, U, U,      0, 0 },
+	{ "del",      K_INLINE, U, U, U, 1, U, U,      0, 0 },
+	{ "sup",      K_INLINE, U, U, U, U, 1, U,      0, 0 },
+	{ "sub",      K_INLINE, U, U, U, U, 2, U,      0, 0 },
+	{ "code",     K_INLINE, U, U, U, U, U, F_MONO, 0, 0 },
+	{ "tt",       K_INLINE, U, U, U, U, U, F_MONO, 0, 0 },
+	{ "kbd",      K_INLINE, U, U, U, U, U, F_MONO, 0, 0 },
+	{ "samp",     K_INLINE, U, U, U, U, U, F_MONO, 0, 0 },
+	{ "small",    K_INLINE, U, U, U, U, U, U,      20, 0 },
+	{ "big",      K_INLINE, U, U, U, U, U, U,      28, 0 },
+	{ "mark",     K_INLINE, U, U, U, U, U, U,      0, 0 },
+	{ "h1",       K_BLOCK,  1, U, U, U, U, U,      36, SP_HEAD },
+	{ "h2",       K_BLOCK,  1, U, U, U, U, U,      30, SP_HEAD },
+	{ "h3",       K_BLOCK,  1, U, U, U, U, U,      26, SP_HEAD },
+	{ "h4",       K_BLOCK,  1, U, U, U, U, U,      24, SP_HEAD },
+	{ "h5",       K_BLOCK,  1, U, U, U, U, U,      20, SP_HEAD },
+	{ "h6",       K_BLOCK,  1, U, U, U, U, U,      18, SP_HEAD },
+	{ "p",        K_BLOCK,  U, U, U, U, U, U,      0, SP_PARA },
+	{ "div",      K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "blockquote", K_BLOCK, U, U, U, U, U, U,     0, SP_PARA },
+	{ "center",   K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "section",  K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "article",  K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "header",   K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "footer",   K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "main",     K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "nav",      K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "aside",    K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "figure",   K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "figcaption", K_BLOCK, U, U, U, U, U, U,     0, 0 },
+	{ "dl",       K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "dt",       K_BLOCK,  1, U, U, U, U, U,      0, 0 },
+	{ "dd",       K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "caption",  K_BLOCK,  1, U, U, U, U, U,      0, 0 },
+	{ "form",     K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "fieldset", K_BLOCK,  U, U, U, U, U, U,      0, 0 },
+	{ "legend",   K_BLOCK,  1, U, U, U, U, U,      0, 0 },
+	{ "table",    K_TABLE,  U, U, U, U, U, U,      0, 0 },
+	{ "ul",       K_LIST,   U, U, U, U, U, U,      0, 0 },
+	{ "ol",       K_LIST,   U, U, U, U, U, U,      0, 0 },
+	{ "menu",     K_LIST,   U, U, U, U, U, U,      0, 0 },
+	{ "dir",      K_LIST,   U, U, U, U, U, U,      0, 0 },
+	{ "li",       K_ITEM,   U, U, U, U, U, U,      0, 0 },
+	{ "pre",      K_PRE,    U, U, U, U, U, F_MONO, 0, 0 },
+	{ "listing",  K_PRE,    U, U, U, U, U, F_MONO, 0, 0 },
+	{ "xmp",      K_PRE,    U, U, U, U, U, F_MONO, 0, 0 },
+	{ "td",       K_CELL,   U, U, U, U, U, U,      0, 0 },
+	{ "th",       K_CELL,   1, U, U, U, U, U,      0, 0 },
+	{ "tr",       K_ROW,    U, U, U, U, U, U,      0, 0 },
+	{ "head",     K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "svg",      K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "math",     K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "select",   K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "object",   K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "noscript", K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "template", K_SKIP,   U, U, U, U, U, U,      0, 0 },
+	{ "script",   K_RAW,    U, U, U, U, U, U,      0, 0 },
+	{ "style",    K_RAW,    U, U, U, U, U, U,      0, 0 },
+	{ "title",    K_RAW,    U, U, U, U, U, U,      0, 0 },
+	{ "textarea", K_RAW,    U, U, U, U, U, U,      0, 0 },
+	{ "br",       K_BR,     U, U, U, U, U, U,      0, 0 },
+	{ "hr",       K_HR,     U, U, U, U, U, U,      0, 0 },
+	{ "img",      K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "meta",     K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "link",     K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "input",    K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "wbr",      K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "col",      K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "area",     K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "base",     K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "source",   K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "embed",    K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "param",    K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ "track",    K_VOID,   U, U, U, U, U, U,      0, 0 },
+	{ 0,          K_OTHER,  U, U, U, U, U, U,      0, 0 }   /* anything else */
 };
 
 static const elem_t *find_elem(const char *name)
@@ -441,37 +446,53 @@ static const elem_t *find_elem(const char *name)
 /* --- open element stack --- */
 
 #define MAX_DEPTH 40
+#define NOSET (-32767)          /* paragraph measurement not given */
 
 typedef struct {
 	char name[12];
 	uint8_t kind;
-	int8_t bold, italic, under, strike, vpos, font;
+	int8_t bold, italic, under, strike, vpos;
+	int8_t dbl;             /* double underline: 1 yes, 0 no, -1 unchanged */
+	int8_t caps;            /* 1 all caps, 2 small caps, 0 none, -1 unchanged */
+	int8_t font;            /* RTF font index, -1 unchanged */
+	int8_t color;           /* colour table index, 0 automatic, -1 unchanged */
+	int8_t bg;              /* background colour index, 0 none, -1 unchanged */
 	uint8_t size, space;
-	int8_t align;           /* 0 left, 1 centre, 2 right, -1 unchanged */
-	int8_t color;           /* colour table index, 0 auto, -1 unchanged */
-	int16_t counter;        /* ol: last item number; 0 for ul */
+	int8_t align;           /* 0 left, 1 centre, 2 right, 3 justify, -1 unchanged */
+	uint8_t flags;
+	int16_t counter;        /* ol: last item number */
+	int16_t li, ri, fi, sb, sa, sl;     /* twips, or NOSET */
 } open_t;
+
+/* open_t.flags */
+#define FL_LINK     1           /* this <a> started the current link */
+#define FL_REALROW  2           /* a row of a real RTF table */
+#define FL_BORDER   4           /* <table>: draw cell borders */
 
 static open_t st[MAX_DEPTH];
 static int depth;
 static int skip_depth;          /* inside K_SKIP elements */
 
 /* Character state written to the RTF so far. */
-static int8_t cur_bold, cur_italic, cur_under, cur_strike, cur_vpos, cur_font;
-static uint8_t cur_size;
-static int8_t cur_color;
+typedef struct {
+	int8_t bold, italic, under, strike, vpos, caps, font, color, bg;
+	uint8_t size;
+} chars_t;
+
+static chars_t cur;
 
 /* Paragraph state. */
-static int doc_started;         /* a paragraph has been started */
-static int para_open;           /* current paragraph has been started */
+static int para_open;           /* a paragraph has been started ... */
+static int par_pending;         /* ... and still needs its \par */
 static int need_break;          /* next content starts a new paragraph */
 static int pending_space;       /* collapsed white space before the next text */
 static int line_empty;          /* nothing written since the last line start */
 static int item_mark;           /* bullet/number pending: 0 none, -1 bullet, n */
-static int row_cells;           /* cells written in the current table row */
+static int row_cells;           /* cells in the current tab-separated row */
 static int pre_skip_nl;         /* drop a newline right after <pre> */
 
 static const uint16_t *g_hi;
+static int collecting;          /* first pass: gather colours, fonts, tables */
 
 static int in_pre(void)
 {
@@ -486,14 +507,14 @@ static int in_pre(void)
 }
 
 /* --- colours ---
- * The colour table must come first in the RTF, so html_to_rtf() reads the
- * HTML once just to collect the colours, then again to write. */
+ * The colour and font tables come first in the RTF, and a table's cell
+ * positions come before its cells, so html_to_rtf() reads the HTML once
+ * to collect all that, then again to write. */
 
 #define MAX_COLORS 32
 
 static uint32_t colors[MAX_COLORS];     /* 0xRRGGBB */
 static int ncolors;
-static int collecting;
 
 static const struct { const char *name; uint32_t rgb; } color_names[] = {
 	{ "black", 0x000000UL }, { "silver", 0xC0C0C0UL }, { "gray", 0x808080UL },
@@ -509,6 +530,7 @@ static const struct { const char *name; uint32_t rgb; } color_names[] = {
 	{ "darkorange", 0xFF8C00UL }, { "indigo", 0x4B0082UL }, { "violet", 0xEE82EEUL },
 	{ "crimson", 0xDC143CUL }, { "royalblue", 0x4169E1UL }, { "steelblue", 0x4682B4UL },
 	{ "forestgreen", 0x228B22UL }, { "seagreen", 0x2E8B57UL }, { "dimgray", 0x696969UL },
+	{ "lightyellow", 0xFFFFE0UL }, { "lightblue", 0xADD8E6UL }, { "lightgreen", 0x90EE90UL },
 	{ 0, 0 }
 };
 
@@ -590,7 +612,7 @@ static int parse_color(const char *v, uint32_t *rgb)
 			}
 			if (n == 3) {
 				/* alpha: fully transparent means no colour */
-				if ((pct && x == 0) || (!pct && x == 0 && frac == 0)) {
+				if (x == 0 && (pct || frac == 0)) {
 					return 0;
 				}
 			} else {
@@ -653,11 +675,245 @@ static int8_t color_index(uint32_t rgb)
 	return (int8_t)best;
 }
 
+/* --- fonts --- */
+
+#define MAX_FONTS_OUT 16
+#define FONT_NAME 32
+
+static char font_names[MAX_FONTS_OUT][FONT_NAME];
+static const char *font_fam[MAX_FONTS_OUT];
+static int nfonts;
+
+static int ci_equal(const char *a, const char *b)
+{
+	while (*a && lower(*a) == lower(*b)) {
+		a++;
+		b++;
+	}
+	return lower(*a) == lower(*b);
+}
+
+static int ci_equal_n(const char *a, const char *b, size_t n)
+{
+	while (n && *a && lower(*a) == lower(*b)) {
+		a++;
+		b++;
+		n--;
+	}
+	return n == 0 || lower(*a) == lower(*b);
+}
+
+static int ci_contains(const char *s, const char *w)
+{
+	size_t n = strlen(w);
+
+	for (; *s; s++) {
+		size_t k;
+
+		for (k = 0; k < n && lower(s[k]) == w[k]; k++) {
+		}
+		if (k == n) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void fonts_reset(void)
+{
+	strcpy(font_names[F_SERIF], "Times New Roman");
+	font_fam[F_SERIF] = "froman";
+	strcpy(font_names[F_MONO], "Courier New");
+	font_fam[F_MONO] = "fmodern";
+	strcpy(font_names[F_SANS], "Arial");
+	font_fam[F_SANS] = "fswiss";
+	nfonts = 3;
+}
+
+/* The RTF font family of a font, guessed from its name. */
+static const char *guess_family(const char *name, int *generic)
+{
+	static const char *const mono[] = { "mono", "courier", "consol", "fixed", "terminal", "code", 0 };
+	static const char *const sans[] = { "sans", "arial", "helvetica", "verdana", "tahoma", "segoe",
+	                                    "calibri", "roboto", "inter", "geneva", "trebuchet",
+	                                    "univers", "futura", "frutiger", "gill", "lucida grande", 0 };
+	static const char *const serif[] = { "serif", "times", "georgia", "garamond", "cambria",
+	                                     "book", "palatino", "baskerville", "roman", "minion", 0 };
+	int k;
+
+	for (k = 0; mono[k]; k++) {
+		if (ci_contains(name, mono[k])) {
+			*generic = F_MONO;
+			return "fmodern";
+		}
+	}
+	for (k = 0; sans[k]; k++) {
+		if (ci_contains(name, sans[k])) {
+			*generic = F_SANS;
+			return "fswiss";
+		}
+	}
+	for (k = 0; serif[k]; k++) {
+		if (ci_contains(name, serif[k])) {
+			*generic = F_SERIF;
+			return "froman";
+		}
+	}
+	*generic = F_SERIF;
+	return "fnil";
+}
+
+/* Font table index for a CSS font-family list (original case), or -1. */
+static int8_t font_index(const char *list)
+{
+	char name[FONT_NAME];
+
+	while (*list) {
+		int n = 0, k, generic;
+		const char *fam;
+
+		while (*list == ' ' || *list == ',' || *list == '"' || *list == '\'') {
+			list++;
+		}
+		while (*list && *list != ',') {
+			if (*list != '"' && *list != '\'' && n < FONT_NAME - 1) {
+				name[n++] = *list;
+			}
+			list++;
+		}
+		while (n && name[n - 1] == ' ') {
+			n--;
+		}
+		name[n] = '\0';
+		if (!n) {
+			continue;
+		}
+		if (ci_equal(name, "serif")) return F_SERIF;
+		if (ci_equal(name, "sans-serif")) return F_SANS;
+		if (ci_equal(name, "monospace")) return F_MONO;
+		if (name[0] == '-' || ci_equal(name, "system-ui") || ci_equal(name, "blinkmacsystemfont") ||
+		    !strncmp(name, "ui-", 3) || ci_equal(name, "cursive") || ci_equal(name, "fantasy") ||
+		    ci_equal(name, "emoji") || ci_equal(name, "math") || ci_contains(name, "emoji") ||
+		    ci_equal(name, "inherit") || ci_equal(name, "initial")) {
+			continue;               /* not a real font name */
+		}
+		for (k = 0; name[k]; k++) {
+			if ((unsigned char)name[k] >= 0x80 || name[k] == ';' || name[k] == '\\' ||
+			    name[k] == '{' || name[k] == '}') {
+				break;
+			}
+		}
+		if (name[k]) {
+			continue;               /* can't go in an RTF font table */
+		}
+		for (k = 0; k < nfonts; k++) {
+			if (ci_equal(font_names[k], name)) {
+				return (int8_t)k;
+			}
+		}
+		fam = guess_family(name, &generic);
+		if (collecting && nfonts < MAX_FONTS_OUT) {
+			strcpy(font_names[nfonts], name);
+			font_fam[nfonts] = fam;
+			return (int8_t)nfonts++;
+		}
+		return (int8_t)generic;
+	}
+	return -1;
+}
+
+/* --- CSS lengths --- */
+
+/* Reads a CSS length; *v advances past it.  @returns 1 and sets *tw (twips),
+ * or 0 for auto, percentages and the like. */
+static int parse_length(const char **v, long *tw)
+{
+	const char *s = *v;
+	long whole = 0, frac = 0, div = 1;
+	int neg = 0, any = 0;
+
+	while (*s == ' ') {
+		s++;
+	}
+	if (*s == '-') {
+		neg = 1;
+		s++;
+	}
+	while (is_digit(*s)) {
+		whole = whole * 10 + (*s++ - '0');
+		any = 1;
+		if (whole > 100000L) {
+			whole = 100000L;
+		}
+	}
+	if (*s == '.') {
+		s++;
+		while (is_digit(*s)) {
+			if (div < 1000) {
+				frac = frac * 10 + (*s - '0');
+				div *= 10;
+			}
+			s++;
+			any = 1;
+		}
+	}
+	if (!any) {
+		while (*s && *s != ' ') {
+			s++;
+		}
+		*v = s;
+		return 0;
+	}
+	/* value in thousandths */
+	whole = whole * 1000 + frac * 1000 / div;
+	if (!strncmp(s, "pt", 2)) {
+		*tw = whole * 20 / 1000;
+	} else if (!strncmp(s, "px", 2)) {
+		*tw = whole * 15 / 1000;
+	} else if (!strncmp(s, "in", 2)) {
+		*tw = whole * 1440 / 1000;
+	} else if (!strncmp(s, "cm", 2)) {
+		*tw = whole * 567 / 1000;
+	} else if (!strncmp(s, "mm", 2)) {
+		*tw = whole * 57 / 1000;
+	} else if (!strncmp(s, "em", 2) || !strncmp(s, "rem", 3)) {
+		*tw = whole * 240 / 1000;       /* 12 pt text */
+	} else if (whole == 0 && (*s == '\0' || *s == ' ' || *s == '!')) {
+		*tw = 0;
+	} else {
+		while (*s && *s != ' ') {
+			s++;
+		}
+		*v = s;
+		return 0;
+	}
+	while (*s && *s != ' ') {
+		s++;
+	}
+	*v = s;
+	if (*tw > 14400) {
+		*tw = 14400;
+	}
+	if (neg) {
+		*tw = -*tw;
+	}
+	return 1;
+}
+
+static int16_t one_length(const char *v)
+{
+	long tw;
+
+	return parse_length(&v, &tw) ? (int16_t)tw : (int16_t)NOSET;
+}
+
+/* --- style attribute --- */
+
 /* Parses a CSS style attribute for the properties we keep. */
 static void apply_style(open_t *e, const char *s)
 {
-	char prop[24], val[64];
-	int n;
+	char prop[24], val[96], orig[96];
+	int n, block = e->kind != K_INLINE && e->kind != K_OTHER;
 
 	while (*s) {
 		while (*s == ' ' || *s == ';' || *s == '\t' || *s == '\n' || *s == '\r') {
@@ -675,14 +931,18 @@ static void apply_style(open_t *e, const char *s)
 			continue;
 		}
 		s++;
+		while (*s == ' ') {
+			s++;
+		}
 		n = 0;
 		while (*s && *s != ';') {
 			if (n < (int)sizeof(val) - 1) {
+				orig[n] = *s;
 				val[n++] = (char)lower(*s);
 			}
 			s++;
 		}
-		val[n] = '\0';
+		val[n] = orig[n] = '\0';
 
 		if (!strcmp(prop, "font-weight")) {
 			if (strstr(val, "bold") || strstr(val, "600") || strstr(val, "700") ||
@@ -701,10 +961,15 @@ static void apply_style(open_t *e, const char *s)
 			if (strstr(val, "line-through")) {
 				e->strike = 1;
 			}
+			if (strstr(val, "double")) {
+				e->dbl = 1;
+			}
 			if (strstr(val, "none")) {
 				e->under = 0;
 				e->strike = 0;
 			}
+		} else if (!strcmp(prop, "text-decoration-style")) {
+			e->dbl = strstr(val, "double") ? 1 : 0;
 		} else if (!strcmp(prop, "vertical-align")) {
 			if (strstr(val, "super")) {
 				e->vpos = 1;
@@ -713,43 +978,32 @@ static void apply_style(open_t *e, const char *s)
 			} else if (strstr(val, "baseline")) {
 				e->vpos = 0;
 			}
+		} else if (!strcmp(prop, "font-variant") || !strcmp(prop, "font-variant-caps")) {
+			if (strstr(val, "small-caps")) {
+				e->caps = 2;
+			} else if (strstr(val, "normal")) {
+				e->caps = 0;
+			}
+		} else if (!strcmp(prop, "text-transform")) {
+			if (strstr(val, "uppercase")) {
+				e->caps = 1;
+			} else if (strstr(val, "none")) {
+				e->caps = 0;
+			}
 		} else if (!strcmp(prop, "font-family")) {
-			if (strstr(val, "mono") || strstr(val, "courier") || strstr(val, "consol")) {
-				e->font = 2;
-			} else if (strstr(val, "sans") || strstr(val, "arial") ||
-			           strstr(val, "helvetica") || strstr(val, "verdana")) {
-				e->font = 3;
-			} else if (strstr(val, "serif") || strstr(val, "times")) {
-				e->font = 1;
+			int8_t f = font_index(orig);
+
+			if (f >= 0) {
+				e->font = f;
 			}
 		} else if (!strcmp(prop, "font-size")) {
-			/* Only pt and px; em/% sizes are relative and skipped. */
-			long whole = 0, tenth = 0;
+			/* Absolute sizes only; em/% are relative and skipped. */
+			long tw;
 			const char *v = val;
 
-			while (*v == ' ') {
-				v++;
-			}
-			while (is_digit(*v)) {
-				whole = whole * 10 + (*v++ - '0');
-			}
-			if (*v == '.') {
-				v++;
-				if (is_digit(*v)) {
-					tenth = *v - '0';
-				}
-				while (is_digit(*v)) {
-					v++;
-				}
-			}
-			if (whole || tenth) {
-				long half = 0;
+			if (parse_length(&v, &tw) && !strstr(val, "em")) {
+				long half = tw / 10;
 
-				if (!strncmp(v, "pt", 2)) {
-					half = (whole * 10 + tenth) / 5;
-				} else if (!strncmp(v, "px", 2)) {
-					half = (whole * 10 + tenth) * 3 / 20;       /* 0.75 pt/px */
-				}
 				if (half >= 8 && half <= 144) {
 					e->size = (uint8_t)half;
 				}
@@ -760,113 +1014,441 @@ static void apply_style(open_t *e, const char *s)
 			if (parse_color(val, &rgb)) {
 				e->color = color_index(rgb);
 			}
+		} else if (!strcmp(prop, "background-color") || !strcmp(prop, "background")) {
+			uint32_t rgb;
+
+			if (!block) {
+				if (strstr(val, "transparent") || strstr(val, "none")) {
+					e->bg = 0;
+				} else if (parse_color(val, &rgb)) {
+					e->bg = rgb == 0xFFFFFFUL ? 0 : color_index(rgb);
+				}
+			}
 		} else if (!strcmp(prop, "text-align")) {
 			if (strstr(val, "center")) {
 				e->align = 1;
 			} else if (strstr(val, "right")) {
 				e->align = 2;
-			} else if (strstr(val, "left") || strstr(val, "justify")) {
+			} else if (strstr(val, "justify")) {
+				e->align = 3;
+			} else if (strstr(val, "left")) {
 				e->align = 0;
+			}
+		} else if (block) {
+			/* Paragraph measurements. */
+			if (!strcmp(prop, "margin-left") || !strcmp(prop, "padding-left")) {
+				int16_t t = one_length(val);
+
+				if (t != NOSET) {
+					e->li = (int16_t)((e->li == NOSET ? 0 : e->li) + t);
+				}
+			} else if (!strcmp(prop, "margin-right")) {
+				e->ri = one_length(val);
+			} else if (!strcmp(prop, "text-indent")) {
+				e->fi = one_length(val);
+			} else if (!strcmp(prop, "margin-top")) {
+				e->sb = one_length(val);
+			} else if (!strcmp(prop, "margin-bottom")) {
+				e->sa = one_length(val);
+			} else if (!strcmp(prop, "margin")) {
+				/* 1 to 4 values: top right bottom left */
+				long m[4];
+				int got = 0, ok[4];
+				const char *v = val;
+
+				while (got < 4 && *v) {
+					ok[got] = parse_length(&v, &m[got]);
+					got++;
+					while (*v == ' ') {
+						v++;
+					}
+				}
+				if (got == 1) {
+					m[1] = m[2] = m[3] = m[0];
+					ok[1] = ok[2] = ok[3] = ok[0];
+				} else if (got == 2) {
+					m[2] = m[0];
+					ok[2] = ok[0];
+					m[3] = m[1];
+					ok[3] = ok[1];
+				} else if (got == 3) {
+					m[3] = m[1];
+					ok[3] = ok[1];
+				}
+				if (got) {
+					if (ok[0]) e->sb = (int16_t)m[0];
+					if (ok[1]) e->ri = (int16_t)m[1];
+					if (ok[2]) e->sa = (int16_t)m[2];
+					if (ok[3]) e->li = (int16_t)m[3];
+				}
+			} else if (!strcmp(prop, "line-height")) {
+				const char *v = val;
+				long tw;
+				uint8_t size = e->size ? e->size : 24;
+
+				if (parse_length(&v, &tw)) {
+					e->sl = (int16_t)tw;
+				} else {
+					/* A plain factor (1.5) or percentage (150%). */
+					long whole = 0, frac = 0;
+
+					v = val;
+					while (is_digit(*v)) {
+						whole = whole * 10 + (*v++ - '0');
+					}
+					if (*v == '.') {
+						v++;
+						if (is_digit(*v)) {
+							frac = *v - '0';
+						}
+						while (is_digit(*v)) {
+							v++;
+						}
+					}
+					if (*v == '%') {
+						/* percent: whole is the number */
+						e->sl = (int16_t)(whole * size * 10 / 100);
+					} else if (whole || frac) {
+						e->sl = (int16_t)((whole * 10 + frac) * size);
+					}
+				}
 			}
 		}
 	}
 }
 
+/* --- character formatting --- */
+
 /* Writes control words for any character property that changed. */
 static void sync_chars(void)
 {
-	int8_t b = 0, it = 0, un = 0, sk = 0, vp = 0, fo = 1, co = 0;
-	uint8_t sz = 24;
+	chars_t w;
+	int8_t dbl = 0;
 	int k;
 
+	w.bold = w.italic = w.under = w.strike = w.vpos = w.caps = 0;
+	w.font = F_SERIF;
+	w.color = w.bg = 0;
+	w.size = 24;
 	for (k = 0; k < depth; k++) {
-		if (st[k].bold >= 0) b = st[k].bold;
-		if (st[k].italic >= 0) it = st[k].italic;
-		if (st[k].under >= 0) un = st[k].under;
-		if (st[k].strike >= 0) sk = st[k].strike;
-		if (st[k].vpos >= 0) vp = st[k].vpos;
-		if (st[k].font >= 0) fo = st[k].font;
-		if (st[k].size) sz = st[k].size;
-		if (st[k].color >= 0) co = st[k].color;
+		const open_t *e = &st[k];
+
+		if (e->bold >= 0) w.bold = e->bold;
+		if (e->italic >= 0) w.italic = e->italic;
+		if (e->under >= 0) w.under = e->under;
+		if (e->dbl >= 0) dbl = e->dbl;
+		if (e->strike >= 0) w.strike = e->strike;
+		if (e->vpos >= 0) w.vpos = e->vpos;
+		if (e->caps >= 0) w.caps = e->caps;
+		if (e->font >= 0) w.font = e->font;
+		if (e->size) w.size = e->size;
+		if (e->color >= 0) w.color = e->color;
+		if (e->bg >= 0) w.bg = e->bg;
 	}
-	if (b == cur_bold && it == cur_italic && un == cur_under && sk == cur_strike &&
-	    vp == cur_vpos && fo == cur_font && sz == cur_size && co == cur_color) {
+	if (w.under && dbl) {
+		w.under = 2;
+	}
+	if (!memcmp(&w, &cur, sizeof(w))) {
 		return;
 	}
-	if (b != cur_bold) puts_(b ? "\\b" : "\\b0");
-	if (it != cur_italic) puts_(it ? "\\i" : "\\i0");
-	if (un != cur_under) puts_(un ? "\\ul" : "\\ulnone");
-	if (sk != cur_strike) puts_(sk ? "\\strike" : "\\strike0");
-	if (vp != cur_vpos) puts_(vp == 1 ? "\\super" : vp == 2 ? "\\sub" : "\\nosupersub");
-	if (fo != cur_font) {
+	if (w.bold != cur.bold) puts_(w.bold ? "\\b" : "\\b0");
+	if (w.italic != cur.italic) puts_(w.italic ? "\\i" : "\\i0");
+	if (w.under != cur.under) puts_(w.under == 2 ? "\\uldb" : w.under ? "\\ul" : "\\ulnone");
+	if (w.strike != cur.strike) puts_(w.strike ? "\\strike" : "\\strike0");
+	if (w.vpos != cur.vpos) puts_(w.vpos == 1 ? "\\super" : w.vpos == 2 ? "\\sub" : "\\nosupersub");
+	if (w.caps != cur.caps) {
+		if (cur.caps == 1) puts_("\\caps0");
+		if (cur.caps == 2) puts_("\\scaps0");
+		if (w.caps == 1) puts_("\\caps");
+		if (w.caps == 2) puts_("\\scaps");
+	}
+	if (w.font != cur.font) {
 		puts_("\\f");
-		put_num(fo - 1);
+		put_num(w.font);
 	}
-	if (sz != cur_size) {
+	if (w.size != cur.size) {
 		puts_("\\fs");
-		put_num(sz);
+		put_num(w.size);
 	}
-	if (co != cur_color) {
+	if (w.color != cur.color) {
 		puts_("\\cf");
-		put_num(co);
+		put_num(w.color);
+	}
+	if (w.bg != cur.bg) {
+		/* \cb is the RTF 1.0 background; \highlight is what Word 97 and
+		 * later (and LibreOffice) read.  Readers skip words they don't
+		 * know, so both are safe for older programs. */
+		puts_("\\cb");
+		put_num(w.bg);
+		puts_("\\highlight");
+		put_num(w.bg);
 	}
 	put(' ');
-	cur_bold = b; cur_italic = it; cur_under = un; cur_strike = sk;
-	cur_vpos = vp; cur_font = fo; cur_size = sz; cur_color = co;
+	cur = w;
 }
+
+/* --- links ---
+ * A link is an RTF field: {\field{\*\fldinst HYPERLINK "url"}{\fldrslt text}}.
+ * Programs that don't know the field show the text.  Formatting set inside
+ * the field's group ends with it, so the character state is saved. */
+
+static char link_url[256];
+static int link_state;          /* 0 none, 1 waiting for text, 2 field open */
+static chars_t link_saved;
+
+static void link_open(void)
+{
+	const char *u;
+
+	if (link_state != 1) {
+		return;
+	}
+	puts_("{\\field{\\*\\fldinst HYPERLINK \"");
+	for (u = link_url; *u; u++) {
+		unsigned char ch = (unsigned char)*u;
+
+		if (ch == '\\' || ch == '{' || ch == '}') {
+			put('\\');
+			put((char)ch);
+		} else if (ch == '"') {
+			puts_("%22");
+		} else if (ch < 0x20 || ch >= 0x80) {
+			puts_("\\'");
+			put_hex2(ch);
+		} else {
+			put((char)ch);
+		}
+	}
+	puts_("\"}{\\fldrslt ");
+	link_saved = cur;
+	link_state = 2;
+}
+
+/* Ends the field; with resume, a later paragraph continues the link. */
+static void link_close(int resume)
+{
+	if (link_state == 2) {
+		puts_("}}");
+		cur = link_saved;
+	}
+	link_state = (resume && link_state) ? 1 : 0;
+}
+
+/* --- tables ---
+ * The outermost HTML table becomes an RTF table: \trowd and one \cellx per
+ * cell (equal widths, wider for colspan), cell text in \intbl paragraphs
+ * ended by \cell, and \row.  RTF of this age can't nest tables, so tables
+ * inside a cell, and rows beyond what the first pass recorded, fall back to
+ * cells separated by tabs. */
+
+#define MAX_ROWS 400
+#define MAX_CELLS 2000
+#define MAX_ROW_CELLS 31
+#define TABLE_WIDTH 9360L       /* twips: 6.5 inches */
+
+static uint8_t row_ncells[MAX_ROWS];
+static uint16_t row_first[MAX_ROWS];
+static uint8_t cell_span[MAX_CELLS];
+static int nrows, ncells;
+
+static int tables_open;         /* K_TABLE elements open */
+static int row_seq;             /* real rows seen (both passes) */
+static int cur_row;             /* first pass: row being counted, or -1 */
+static int in_row;              /* writing a real row */
+static int row_defined;         /* its cells */
+static int cell_i;              /* cells started in it */
+static int in_cell;
+static int cell_has_para;
+static int g_colspan;           /* colspan attribute of the current tag */
+
+static void end_cell(void)
+{
+	link_close(1);
+	if (!cell_has_para) {
+		puts_("\\pard\\intbl ");
+	}
+	puts_("\\cell ");
+	in_cell = 0;
+	para_open = par_pending = need_break = 0;
+	pending_space = 0;
+}
+
+static void start_row(int border)
+{
+	int n, k, units = 0;
+	long x = 0, unit_w;
+
+	if (collecting) {
+		cur_row = nrows < MAX_ROWS ? nrows++ : -1;
+		if (cur_row >= 0) {
+			row_first[cur_row] = (uint16_t)ncells;
+			row_ncells[cur_row] = 0;
+		}
+		return;
+	}
+	n = row_seq < nrows ? row_ncells[row_seq] : 0;
+	k = row_seq < nrows ? row_first[row_seq] : 0;
+	row_seq++;
+	if (!n) {
+		return;                         /* unknown or empty row: plain lines */
+	}
+	link_close(1);
+	if (par_pending) {
+		puts_("\\par\r\n");
+	}
+	para_open = par_pending = need_break = 0;
+	pending_space = 0;
+
+	puts_("\\trowd\\trgaph108\\trleft-108");
+	for (cell_i = 0; cell_i < n; cell_i++) {
+		units += cell_span[k + cell_i];
+	}
+	unit_w = TABLE_WIDTH / units;
+	for (cell_i = 0; cell_i < n; cell_i++) {
+		x += unit_w * cell_span[k + cell_i];
+		if (border) {
+			puts_("\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10"
+			      "\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10");
+		}
+		puts_("\\cellx");
+		put_num(x);
+	}
+	puts_("\r\n");
+	in_row = 1;
+	row_defined = n;
+	cell_i = 0;
+	in_cell = 0;
+}
+
+static void end_row(void)
+{
+	if (in_cell) {
+		end_cell();
+	}
+	while (cell_i < row_defined) {
+		puts_("\\pard\\intbl\\cell ");
+		cell_i++;
+	}
+	puts_("\\row\r\n");
+	in_row = in_cell = 0;
+	para_open = par_pending = need_break = 0;
+	pending_space = 0;
+}
+
+/* Returns 1 if the cell became a real RTF cell. */
+static int start_cell(void)
+{
+	if (collecting) {
+		if (cur_row >= 0 && row_ncells[cur_row] < MAX_ROW_CELLS && ncells < MAX_CELLS) {
+			cell_span[ncells++] = (uint8_t)g_colspan;
+			row_ncells[cur_row]++;
+		}
+		return 1;
+	}
+	if (!in_row || cell_i >= row_defined) {
+		return 0;
+	}
+	if (in_cell) {
+		end_cell();
+	}
+	cell_i++;
+	in_cell = 1;
+	cell_has_para = 0;
+	para_open = par_pending = need_break = 0;
+	return 1;
+}
+
+/* --- paragraphs --- */
 
 /* Starts a paragraph if one is due: \par, then the paragraph properties. */
 static void start_para(void)
 {
 	int k, lists = 0, quotes = 0, space = 0;
 	int8_t align = 0;
-	long indent;
+	long li, ri = 0, fi = NOSET, sb = NOSET, sa = NOSET, sl = NOSET, extra = 0;
 
 	if (para_open && !need_break) {
 		return;
 	}
-	if (doc_started) {
+	if (in_row && !in_cell) {
+		start_cell();                   /* stray text in a row */
+	}
+	link_close(1);
+	if (par_pending) {
 		puts_("\\par\r\n");
 	}
-	doc_started = 1;
 	para_open = 1;
+	par_pending = 1;
 	need_break = 0;
 	line_empty = 1;
 	pending_space = 0;
 
 	for (k = 0; k < depth; k++) {
-		if (st[k].kind == K_LIST) {
+		const open_t *e = &st[k];
+
+		if (e->kind == K_LIST) {
 			lists++;
-		} else if (!strcmp(st[k].name, "blockquote") || !strcmp(st[k].name, "dd")) {
+		} else if (!strcmp(e->name, "blockquote") || !strcmp(e->name, "dd")) {
 			quotes++;
 		}
-		if (st[k].align >= 0) {
-			align = st[k].align;
-		}
-		if (st[k].space) {
-			space = st[k].space;
-		}
+		if (e->align >= 0) align = e->align;
+		if (e->space) space = e->space;
+		if (e->li != NOSET) extra += e->li;
+		if (e->ri != NOSET) ri += e->ri;
+		if (e->fi != NOSET) fi = e->fi;
+		if (e->sb != NOSET) sb = e->sb;
+		if (e->sa != NOSET) sa = e->sa;
+		if (e->sl != NOSET) sl = e->sl;
 	}
+	if (sb == NOSET) sb = space == SP_HEAD ? 240 : 0;
+	if (sa == NOSET) sa = space ? 120 : 0;
+
 	puts_("\\pard");
+	if (in_cell) {
+		puts_("\\intbl");
+		cell_has_para = 1;
+	}
 	if (align == 1) {
 		puts_("\\qc");
 	} else if (align == 2) {
 		puts_("\\qr");
+	} else if (align == 3) {
+		puts_("\\qj");
 	}
-	if (space == SP_HEAD) {
-		puts_("\\sb240\\sa120");
-	} else if (space == SP_PARA) {
-		puts_("\\sa120");
+	if (sb > 0) {
+		puts_("\\sb");
+		put_num(sb);
 	}
-	indent = 360L * (lists + quotes);
+	if (sa > 0) {
+		puts_("\\sa");
+		put_num(sa);
+	}
+	if (sl != NOSET && sl > 0) {
+		puts_("\\sl");
+		put_num(sl);
+	}
+	li = 360L * (lists + quotes) + extra;
+	if (li < 0) {
+		li = 0;
+	}
+	if (ri > 0) {
+		puts_("\\ri");
+		put_num(ri);
+	}
 	if (item_mark && lists) {
 		puts_("\\fi-360\\li");
-		put_num(indent);
+		put_num(li);
 		puts_("\\tx");
-		put_num(indent);
-	} else if (indent) {
-		puts_("\\li");
-		put_num(indent);
+		put_num(li);
+	} else {
+		if (li) {
+			puts_("\\li");
+			put_num(li);
+		}
+		if (fi != NOSET && fi) {
+			puts_("\\fi");
+			put_num(fi);
+		}
 	}
 	put(' ');
 	if (item_mark) {
@@ -923,12 +1505,13 @@ static void text_char(uint32_t c)
 	if (pending_space) {
 		/* Written before any formatting change, so "a <b>b</b>" doesn't
 		 * get a bold space. */
-		if (cur_under || cur_strike || cur_vpos) {
+		if (cur.under || cur.strike || cur.vpos || cur.bg) {
 			sync_chars();
 		}
 		put(' ');
 		pending_space = 0;
 	}
+	link_open();
 	sync_chars();
 	line_empty = 0;
 
@@ -973,14 +1556,35 @@ static void text_char(uint32_t c)
 	}
 }
 
+/* --- elements --- */
+
 /* Pops open elements down to and including index k. */
 static void pop_to(int k)
 {
 	while (depth > k) {
 		open_t *e = &st[--depth];
 
+		if (e->flags & FL_LINK) {
+			link_close(0);
+		}
 		switch (e->kind) {
-		case K_BLOCK: case K_LIST: case K_ITEM: case K_PRE: case K_ROW:
+		case K_BLOCK: case K_LIST: case K_ITEM: case K_PRE:
+			block_boundary();
+			break;
+		case K_ROW:
+			if (e->flags & FL_REALROW) {
+				if (!collecting && in_row) {
+					end_row();
+				}
+				cur_row = -1;
+			} else {
+				block_boundary();
+			}
+			break;
+		case K_TABLE:
+			if (tables_open) {
+				tables_open--;
+			}
 			block_boundary();
 			break;
 		case K_SKIP:
@@ -1009,8 +1613,11 @@ static int find_open(const char *name, const char *name2, int bkind1, int bkind2
 	return -1;
 }
 
-static char g_attr[256];        /* style attribute of the current tag */
-static char g_align[12];        /* align attribute */
+/* Attributes of the current tag. */
+static char g_attr[256];        /* style, plus face= and color= */
+static char g_align[12];
+static char g_href[256];
+static int g_border;            /* border=: -1 absent, else the number */
 
 /* Skips to after the end tag "</name" ... ">" (script, style, title). */
 static void skip_raw(const char *name)
@@ -1039,11 +1646,24 @@ static void skip_raw(const char *name)
 	}
 }
 
+/* The nearest open table: its border flag. */
+static int table_border(void)
+{
+	int k;
+
+	for (k = depth - 1; k >= 0; k--) {
+		if (st[k].kind == K_TABLE) {
+			return (st[k].flags & FL_BORDER) != 0;
+		}
+	}
+	return 1;
+}
+
 static void start_tag(const char *name, int self_close)
 {
 	const elem_t *d = find_elem(name);
 	open_t *e;
-	int k;
+	int k, real = 0;
 
 	if (skip_depth && d->kind != K_SKIP) {
 		if (d->kind == K_RAW) {
@@ -1082,13 +1702,13 @@ static void start_tag(const char *name, int self_close)
 		}
 		break;
 	case K_CELL:
-		k = find_open("td", "th", K_ROW, K_LIST);
+		k = find_open("td", "th", K_ROW, K_TABLE);
 		if (k >= 0) {
 			pop_to(k);
 		}
 		break;
 	case K_ROW:
-		k = find_open("tr", 0, K_LIST, K_LIST);
+		k = find_open("tr", 0, K_TABLE, K_TABLE);
 		if (k >= 0) {
 			pop_to(k);
 		}
@@ -1122,14 +1742,29 @@ static void start_tag(const char *name, int self_close)
 	e->font = d->font;
 	e->size = d->size;
 	e->space = d->space;
+	e->dbl = e->caps = e->color = e->bg = -1;
 	e->align = !strcmp(name, "center") ? 1 : -1;
+	e->flags = 0;
 	e->counter = 0;
-	e->color = -1;
+	e->li = e->ri = e->fi = e->sb = e->sa = e->sl = NOSET;
+	if (!strcmp(name, "mark")) {
+		e->bg = color_index(0xFFFF00UL);
+	}
+	if (!strcmp(name, "a") && g_href[0] && link_state == 0) {
+		/* Links look like links: blue and underlined, unless styled. */
+		e->under = 1;
+		e->color = color_index(0x0000FFUL);
+		e->flags |= FL_LINK;
+		strcpy(link_url, g_href);
+		link_state = 1;
+	}
 	if (g_align[0]) {
 		if (!strcmp(g_align, "center")) {
 			e->align = 1;
 		} else if (!strcmp(g_align, "right")) {
 			e->align = 2;
+		} else if (!strcmp(g_align, "justify")) {
+			e->align = 3;
 		} else if (!strcmp(g_align, "left")) {
 			e->align = 0;
 		}
@@ -1142,9 +1777,30 @@ static void start_tag(const char *name, int self_close)
 	case K_SKIP:
 		skip_depth++;
 		break;
-	case K_BLOCK: case K_LIST: case K_ROW:
+	case K_BLOCK: case K_LIST:
 		block_boundary();
-		if (d->kind == K_ROW) {
+		break;
+	case K_TABLE:
+		block_boundary();
+		tables_open++;
+		if (g_border != 0) {
+			e->flags |= FL_BORDER;      /* borders unless border="0" */
+		}
+		break;
+	case K_ROW:
+		if (tables_open == 1) {
+			real = 1;
+			if (collecting) {
+				start_row(0);
+			} else {
+				start_row(table_border());
+				real = in_row;
+			}
+		}
+		if (real) {
+			e->flags |= FL_REALROW;
+		} else {
+			block_boundary();
 			row_cells = 0;
 		}
 		break;
@@ -1165,6 +1821,11 @@ static void start_tag(const char *name, int self_close)
 		}
 		break;
 	case K_CELL:
+		k = find_open("tr", 0, K_TABLE, K_TABLE);
+		if (k >= 0 && (st[k].flags & FL_REALROW) && start_cell()) {
+			break;
+		}
+		/* Not a real cell: separate from the previous one with a tab. */
 		if (row_cells++ && para_open && !need_break) {
 			sync_chars();
 			puts_("\\tab ");
@@ -1189,8 +1850,30 @@ static void end_tag(const char *name)
 			pop_to(k);
 			return;
 		}
+		/* An end tag doesn't reach past an open table. */
+		if (st[k].kind == K_TABLE && d->kind != K_TABLE) {
+			return;
+		}
 	}
 	/* Unmatched end tag: ignored. */
+}
+
+/* Decodes &amp; and a few other entities in an attribute value, in place. */
+static void decode_attr(char *s)
+{
+	char *o = s;
+
+	while (*s) {
+		if (*s == '&') {
+			if (!strncmp(s, "&amp;", 5)) { *o++ = '&'; s += 5; continue; }
+			if (!strncmp(s, "&quot;", 6)) { *o++ = '"'; s += 6; continue; }
+			if (!strncmp(s, "&lt;", 4)) { *o++ = '<'; s += 4; continue; }
+			if (!strncmp(s, "&gt;", 4)) { *o++ = '>'; s += 4; continue; }
+			if (!strncmp(s, "&#39;", 5)) { *o++ = '\''; s += 5; continue; }
+		}
+		*o++ = *s++;
+	}
+	*o = '\0';
 }
 
 /* Called after '<'.  Reads a tag (or comment, doctype ...) and acts on it.
@@ -1247,11 +1930,14 @@ static int read_tag(void)
 	}
 	name[n] = '\0';
 
-	/* Attributes: only style and align are kept. */
+	/* Attributes: style, align, face, color, href, colspan, border. */
 	g_attr[0] = '\0';
 	g_align[0] = '\0';
+	g_href[0] = '\0';
+	g_colspan = 1;
+	g_border = -1;
 	for (;;) {
-		char an[8];
+		char an[8], num[8];
 		int an_n = 0, which;
 
 		while (!at_end() && is_space(peek_cp())) {
@@ -1283,6 +1969,9 @@ static int read_tag(void)
 			c = next_cp();
 		}
 		if (c == '>') {
+			if (!strcmp(an, "border")) {
+				g_border = 1;           /* bare "border" */
+			}
 			break;
 		}
 		if (c == '/') {
@@ -1295,15 +1984,20 @@ static int read_tag(void)
 		}
 		if (c != '=') {
 			/* Attribute without a value; c starts the next one. */
+			if (!strcmp(an, "border")) {
+				g_border = 1;
+			}
 			if (c == 0) {
 				break;                  /* end of input */
 			}
 			i_pos -= (c < 0x80) ? (i_utf16 ? 2 : 1) : 0;
 			continue;
 		}
-		which = !strcmp(an, "style") ? 1 : !strcmp(an, "align") ? 2 : 0;
+		/* which: 1 style, 2 align, 3 face/color (appended to style),
+		 * 4 href, 5 colspan/border (numbers) */
+		which = !strcmp(an, "style") ? 1 : !strcmp(an, "align") ? 2 : !strcmp(an, "href") ? 4 :
+		        (!strcmp(an, "colspan") || !strcmp(an, "border")) ? 5 : 0;
 		if (!strcmp(an, "face") || !strcmp(an, "color")) {
-			/* <font face=... color=...>: kept as style properties. */
 			size_t len = strlen(g_attr);
 			const char *prop = an[0] == 'f' ? ";font-family:" : ";color:";
 
@@ -1317,28 +2011,42 @@ static int read_tag(void)
 			c = next_cp();
 		}
 		{
-			char *dst = which == 1 ? g_attr : which == 2 ? g_align : 0;
-			int cap = which == 1 ? (int)sizeof(g_attr) - 1 : (int)sizeof(g_align) - 1;
-			int dn = 0;
+			char *dst = 0;
+			int cap = 0, dn = 0;
 
-			if (which == 3) {
-				/* Append to the style text. */
-				dn = (int)strlen(g_attr);
+			switch (which) {
+			case 1:
 				dst = g_attr;
 				cap = (int)sizeof(g_attr) - 1;
-			} else if (which == 1 && g_attr[0]) {
-				/* style after face: append too. */
 				dn = (int)strlen(g_attr);
-				if (dn < cap) {
+				if (dn && dn < cap) {
 					g_attr[dn++] = ';';
 				}
+				break;
+			case 2:
+				dst = g_align;
+				cap = (int)sizeof(g_align) - 1;
+				break;
+			case 3:
+				dst = g_attr;
+				cap = (int)sizeof(g_attr) - 1;
+				dn = (int)strlen(g_attr);
+				break;
+			case 4:
+				dst = g_href;
+				cap = (int)sizeof(g_href) - 1;
+				break;
+			case 5:
+				dst = num;
+				cap = (int)sizeof(num) - 1;
+				break;
 			}
 
 			if (c == '"' || c == '\'') {
 				uint32_t q = c;
 
 				while (!at_end() && (c = next_cp()) != q) {
-					if (dst && dn < cap && c < 0x80) {
+					if (dst && dn < cap && c < 0x80 && c >= 0x20) {
 						dst[dn++] = (char)(which == 2 ? lower((int)c) : (int)c);
 					}
 				}
@@ -1355,6 +2063,23 @@ static int read_tag(void)
 			}
 			if (dst) {
 				dst[dn] = '\0';
+			}
+			if (which == 4) {
+				decode_attr(g_href);
+				if (!strncmp(g_href, "javascript:", 11)) {
+					g_href[0] = '\0';
+				}
+			} else if (which == 5) {
+				int v = 0, k;
+
+				for (k = 0; is_digit(num[k]) && v < 1000; k++) {
+					v = v * 10 + (num[k] - '0');
+				}
+				if (an[0] == 'c') {
+					g_colspan = v < 1 ? 1 : v > 10 ? 10 : v;
+				} else {
+					g_border = v;
+				}
 			}
 		}
 	}
@@ -1400,13 +2125,17 @@ static void html_reset(const uint8_t H *in, uint32_t cb)
 	i_pos = 0;
 	depth = 0;
 	skip_depth = 0;
-	doc_started = para_open = need_break = pending_space = 0;
+	para_open = par_pending = need_break = pending_space = 0;
 	line_empty = 1;
 	item_mark = row_cells = pre_skip_nl = 0;
-	cur_bold = cur_italic = cur_under = cur_strike = cur_vpos = 0;
-	cur_font = 1;
-	cur_size = 24;
-	cur_color = 0;
+	memset(&cur, 0, sizeof(cur));
+	cur.font = F_SERIF;
+	cur.size = 24;
+	link_state = 0;
+	tables_open = row_seq = 0;
+	cur_row = -1;
+	in_row = in_cell = cell_has_para = 0;
+	row_defined = cell_i = 0;
 
 	/* Encoding: UTF-16LE with a byte order mark, or UTF-16LE without one
 	 * (some programs; spotted by a zero high byte), otherwise UTF-8. */
@@ -1448,22 +2177,8 @@ static void html_body(void)
 		}
 		text_char(c);
 	}
-}
-
-/* True if the input may mention a colour ("olor" in color=/color:). */
-static int may_have_colors(const uint8_t H *in, uint32_t cb)
-{
-	uint32_t k;
-
-	if (cb >= 2 && (in[1] == 0 || (in[0] == 0xFF && in[1] == 0xFE))) {
-		return 1;                       /* UTF-16: don't bother checking */
-	}
-	for (k = 0; k + 4 <= cb; k++) {
-		if (in[k] == 'o' && in[k + 1] == 'l' && in[k + 2] == 'o' && in[k + 3] == 'r') {
-			return 1;
-		}
-	}
-	return 0;
+	pop_to(0);                          /* close links, rows ... */
+	link_close(0);
 }
 
 uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
@@ -1474,15 +2189,15 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 
 	g_hi = hi;
 
-	/* Pass 1: collect the colours. */
+	/* Pass 1: collect colours, fonts and table shapes. */
 	ncolors = 0;
-	if (may_have_colors(in, cb)) {
-		collecting = 1;
-		o_p = 0;
-		html_reset(in, cb);
-		html_body();
-		collecting = 0;
-	}
+	nrows = ncells = 0;
+	fonts_reset();
+	collecting = 1;
+	o_p = 0;
+	html_reset(in, cb);
+	html_body();
+	collecting = 0;
 
 	/* Pass 2: write. */
 	o_p = out;
@@ -1491,13 +2206,19 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 
 	puts_("{\\rtf1\\ansi\\ansicpg");
 	put_num(cp);
-	puts_("\\deff0{\\fonttbl{\\f0\\froman\\fcharset");
-	puts_(cs);
-	puts_(" Times New Roman;}{\\f1\\fmodern\\fcharset");
-	puts_(cs);
-	puts_(" Courier New;}{\\f2\\fswiss\\fcharset");
-	puts_(cs);
-	puts_(" Arial;}}");
+	puts_("\\deff0{\\fonttbl");
+	for (k = 0; k < nfonts; k++) {
+		puts_("{\\f");
+		put_num(k);
+		put('\\');
+		puts_(font_fam[k]);
+		puts_("\\fcharset");
+		puts_(cs);
+		put(' ');
+		puts_(font_names[k]);
+		puts_(";}");
+	}
+	put('}');
 	if (ncolors) {
 		puts_("{\\colortbl;");
 		for (k = 0; k < ncolors; k++) {
@@ -1524,47 +2245,57 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 
 #define RTF_MAX_DEPTH 64
 #define MAX_FONTS 64
+#define RTF_MAX_COLORS 64
 
 typedef struct {
-	uint8_t bold, italic, under, strike, vpos, mono;
+	uint8_t bold, italic, under, strike, vpos, mono, caps;
 	uint8_t skip;           /* destination whose text is ignored */
 	uint8_t uc;             /* bytes to skip after \u */
-	uint8_t in_fonttbl;
+	uint8_t in_fonttbl, in_colortbl, in_fldinst;
 	uint8_t size;           /* half points */
+	uint8_t sym;            /* 1 Symbol, 2 Wingdings-like font */
+	uint8_t intbl;          /* paragraph is in a table */
 	int8_t align;
-	int16_t li;             /* left indent, twips */
 	int16_t font;
-	uint8_t sym;            /* font_sym of the current font */
-	uint8_t in_colortbl;
-	int16_t color;          /* \\cf index, 0 automatic */
+	int16_t color, bg;      /* colour table indexes, 0 automatic */
+	int16_t link;           /* link number, 0 none */
+	int16_t li, ri, fi, sb, sa, sl;     /* twips */
 } rstate_t;
 
 static rstate_t rs[RTF_MAX_DEPTH];
 static int rdepth, rover;               /* stack depth; levels beyond the stack */
 static rstate_t r;                      /* current state */
 
-static uint8_t font_mono[MAX_FONTS];
-static uint8_t font_sym[MAX_FONTS];       /* 1 Symbol, 2 Wingdings and similar */
+/* Font table. */
+static char rfont_name[MAX_FONTS][FONT_NAME];
+static uint8_t rfont_fam[MAX_FONTS];    /* 0 unknown, 1 serif, 2 sans, 3 mono */
+static uint8_t font_sym[MAX_FONTS];
 static int deff;
 static int cur_fontdef;                 /* font being defined in \fonttbl */
-static char fname[16];
 static int fname_n;
-static int fname_family_mono;
 static int fname_charset2;              /* \fcharset2: symbol font */
 
-/* HTML output state. */
-static int h_para;                      /* <p> is open */
-static int h_open_b, h_open_i, h_open_u, h_open_s, h_open_v, h_open_span;
-static uint8_t h_span_size, h_span_mono;
-static int16_t h_span_color;
-
-#define RTF_MAX_COLORS 64
+/* Colour table. */
 static uint32_t rcolors[RTF_MAX_COLORS];        /* 0xRRGGBB, or 0xFFFFFFFF auto */
 static int nrcolors;
 static long col_r, col_g, col_b;
 static int col_set;
 
-/* The colour for \\cf index c, or -1 for automatic/unknown. */
+/* Fields. */
+static char fld_inst[160];
+static int fld_n;
+static char h_url[256];
+static int link_seq;
+
+/* HTML output state. */
+static int h_para;                      /* <p> is open */
+static int h_open_b, h_open_i, h_open_u, h_open_s, h_open_v, h_open_span, h_open_a;
+static char h_span[200];                /* style of the open span */
+static int h_last_space;
+static int skip_bytes;                  /* still to skip after \u */
+static uint32_t pending_high;           /* high surrogate from \u */
+static int t_open, tr_open, td_open;    /* table elements open */
+
 static long rtf_color(int c)
 {
 	if (c <= 0 || c >= nrcolors || rcolors[c] == 0xFFFFFFFFUL) {
@@ -1572,9 +2303,71 @@ static long rtf_color(int c)
 	}
 	return (long)rcolors[c];
 }
-static int h_last_space;
-static int skip_bytes;                  /* still to skip after \u */
-static uint32_t pending_high;           /* high surrogate from \u */
+
+/* --- string building for style attributes --- */
+
+static char *sb_p;
+static int sb_left;
+
+static void sb_add(const char *s)
+{
+	while (*s && sb_left > 1) {
+		*sb_p++ = *s++;
+		sb_left--;
+	}
+	*sb_p = '\0';
+}
+
+static void sb_num(long v)
+{
+	char buf[12];
+	int i = 0, neg = v < 0;
+	unsigned long u = neg ? (unsigned long)-v : (unsigned long)v;
+
+	do {
+		buf[i++] = (char)('0' + u % 10);
+		u /= 10;
+	} while (u);
+	if (neg) {
+		buf[i++] = '-';
+	}
+	while (i && sb_left > 1) {
+		*sb_p++ = buf[--i];
+		sb_left--;
+	}
+	*sb_p = '\0';
+}
+
+static void sb_twips(const char *prop, long tw)
+{
+	sb_add(prop);
+	sb_num(tw / 20);
+	if (tw % 20) {
+		long f = (tw < 0 ? -tw : tw) % 20;
+
+		sb_add(".");
+		sb_num(f * 10 / 20);
+	}
+	sb_add("pt;");
+}
+
+static void sb_color(const char *prop, long rgb)
+{
+	static const char hex[] = "0123456789abcdef";
+	char buf[8];
+	int k;
+
+	buf[0] = '#';
+	for (k = 0; k < 6; k++) {
+		buf[1 + k] = hex[(rgb >> (20 - 4 * k)) & 15];
+	}
+	buf[7] = '\0';
+	sb_add(prop);
+	sb_add(buf);
+	sb_add(";");
+}
+
+/* --- HTML output --- */
 
 static void close_inline(void)
 {
@@ -1586,69 +2379,145 @@ static void close_inline(void)
 	if (h_open_span) { puts_("</span>"); h_open_span = 0; }
 }
 
+static void close_anchor(void)
+{
+	close_inline();
+	if (h_open_a) {
+		puts_("</a>");
+		h_open_a = 0;
+	}
+}
+
+static void close_table(void)
+{
+	if (td_open) { puts_("</td>"); td_open = 0; }
+	if (tr_open) { puts_("</tr>\n"); tr_open = 0; }
+	if (t_open) { puts_("</table>\n"); t_open = 0; }
+}
+
+/* Opens or closes table elements to match the paragraph's \intbl. */
+static void table_containers(void)
+{
+	if (!r.intbl) {
+		close_table();
+		return;
+	}
+	if (!t_open) {
+		puts_("<table border=\"1\" style=\"border-collapse:collapse\">\n");
+		t_open = 1;
+	}
+	if (!tr_open) {
+		puts_("<tr>");
+		tr_open = 1;
+	}
+	if (!td_open) {
+		puts_("<td>");
+		td_open = 1;
+	}
+}
+
 static void open_para(void)
 {
+	char style[160];
+
 	if (h_para) {
 		return;
 	}
-	puts_("<p style=\"margin:0");
-	if (r.li > 0) {
-		puts_(";margin-left:");
-		put_num(r.li / 20);
-		puts_("pt");
-	}
-	if (r.align == 1) {
-		puts_(";text-align:center");
-	} else if (r.align == 2) {
-		puts_(";text-align:right");
-	} else if (r.align == 3) {
-		puts_(";text-align:justify");
-	}
+	table_containers();
+	sb_p = style;
+	sb_left = sizeof(style);
+	sb_add("margin:0;");
+	if (r.sb > 0) sb_twips("margin-top:", r.sb);
+	if (r.sa > 0) sb_twips("margin-bottom:", r.sa);
+	if (r.li > 0) sb_twips("margin-left:", r.li);
+	if (r.ri > 0) sb_twips("margin-right:", r.ri);
+	if (r.fi) sb_twips("text-indent:", r.fi);
+	if (r.sl) sb_twips("line-height:", r.sl < 0 ? -r.sl : r.sl);
+	if (r.align == 1) sb_add("text-align:center;");
+	if (r.align == 2) sb_add("text-align:right;");
+	if (r.align == 3) sb_add("text-align:justify;");
+	sb_p[-1] = '\0';                    /* drop the last ';' */
+	puts_("<p style=\"");
+	puts_(style);
 	puts_("\">");
 	h_para = 1;
 	h_last_space = 1;                   /* a leading space must be kept */
 }
 
+static void put_attr(const char *s)
+{
+	for (; *s; s++) {
+		switch (*s) {
+		case '&': puts_("&amp;"); break;
+		case '"': puts_("&quot;"); break;
+		case '<': puts_("&lt;"); break;
+		default: put(*s);
+		}
+	}
+}
+
 static void sync_inline(void)
 {
-	long col = rtf_color(r.color);
-	int want_span = (r.size != 24) || r.mono || col >= 0;
+	char style[200];
+	long col = rtf_color(r.color), bg = rtf_color(r.bg);
 
-	if (h_open_b == r.bold && h_open_i == r.italic && h_open_u == r.under &&
-	    h_open_s == r.strike && h_open_v == r.vpos && h_open_span == want_span &&
-	    (!want_span || (h_span_size == r.size && h_span_mono == r.mono &&
-	                    rtf_color(h_span_color) == col))) {
+	sb_p = style;
+	sb_left = sizeof(style);
+	style[0] = '\0';
+	if (r.size != 24) {
+		sb_add("font-size:");
+		sb_num(r.size / 2);
+		if (r.size & 1) {
+			sb_add(".5");
+		}
+		sb_add("pt;");
+	}
+	if (r.font >= 0 && r.font < MAX_FONTS && rfont_name[r.font][0] && !r.sym) {
+		static const char *const generic[] = { "", "serif", "sans-serif", "monospace" };
+
+		sb_add("font-family:'");
+		sb_add(rfont_name[r.font]);
+		sb_add("'");
+		if (rfont_fam[r.font]) {
+			sb_add(",");
+			sb_add(generic[rfont_fam[r.font]]);
+		}
+		sb_add(";");
+	} else if (r.mono) {
+		sb_add("font-family:monospace;");
+	}
+	if (col >= 0) sb_color("color:", col);
+	if (bg >= 0) sb_color("background-color:", bg);
+	if (r.caps == 1) sb_add("text-transform:uppercase;");
+	if (r.caps == 2) sb_add("font-variant:small-caps;");
+	if (r.under == 2) sb_add("text-decoration:underline double;");
+
+	if (h_open_a == r.link && h_open_b == r.bold && h_open_i == r.italic &&
+	    h_open_u == (r.under == 1) && h_open_s == r.strike && h_open_v == r.vpos &&
+	    h_open_span == (style[0] != 0) && (!style[0] || !strcmp(style, h_span))) {
 		return;
 	}
-	close_inline();
-	if (want_span) {
+	if (h_open_a != r.link) {
+		close_anchor();
+		if (r.link) {
+			puts_("<a href=\"");
+			put_attr(h_url);
+			puts_("\">");
+			h_open_a = r.link;
+		}
+	} else {
+		close_inline();
+	}
+	if (style[0]) {
 		puts_("<span style=\"");
-		if (r.size != 24) {
-			puts_("font-size:");
-			put_num(r.size / 2);
-			if (r.size & 1) {
-				puts_(".5");
-			}
-			puts_("pt;");
-		}
-		if (r.mono) {
-			puts_("font-family:'Courier New',monospace;");
-		}
-		if (col >= 0) {
-			puts_("color:#");
-			put_hex2((unsigned)((col >> 16) & 255));
-			put_hex2((unsigned)((col >> 8) & 255));
-			put_hex2((unsigned)(col & 255));
-		}
+		puts_(style);
 		puts_("\">");
 		h_open_span = 1;
-		h_span_size = r.size;
-		h_span_mono = r.mono;
-		h_span_color = r.color;
+		strcpy(h_span, style);
 	}
 	if (r.bold) { puts_("<b>"); h_open_b = 1; }
 	if (r.italic) { puts_("<i>"); h_open_i = 1; }
-	if (r.under) { puts_("<u>"); h_open_u = 1; }
+	if (r.under == 1) { puts_("<u>"); h_open_u = 1; }
 	if (r.strike) { puts_("<s>"); h_open_s = 1; }
 	if (r.vpos) { puts_(r.vpos == 1 ? "<sup>" : "<sub>"); h_open_v = r.vpos; }
 }
@@ -1656,12 +2525,45 @@ static void sync_inline(void)
 static void end_para(void)
 {
 	if (!h_para) {
-		puts_("<p style=\"margin:0\"><br></p>\n");   /* empty paragraph */
-		return;
+		open_para();                    /* empty paragraph */
+		puts_("<br>");
 	}
-	close_inline();
+	close_anchor();
 	puts_("</p>\n");
 	h_para = 0;
+}
+
+static void h_end_cell(void)
+{
+	r.intbl = 1;
+	if (h_para) {
+		close_anchor();
+		puts_("</p>");
+		h_para = 0;
+	} else {
+		table_containers();             /* empty cell */
+	}
+	if (td_open) {
+		puts_("</td>");
+		td_open = 0;
+	}
+}
+
+static void h_end_row(void)
+{
+	if (h_para) {
+		close_anchor();
+		puts_("</p>");
+		h_para = 0;
+	}
+	if (td_open) {
+		puts_("</td>");
+		td_open = 0;
+	}
+	if (tr_open) {
+		puts_("</tr>\n");
+		tr_open = 0;
+	}
 }
 
 /* One Unicode character of document text. */
@@ -1670,21 +2572,37 @@ static void out_char(uint32_t u)
 	if (r.skip) {
 		return;
 	}
+	if (r.in_fldinst) {
+		if (u >= 0x20 && u < 0x80 && fld_n < (int)sizeof(fld_inst) - 1) {
+			fld_inst[fld_n++] = (char)u;
+		}
+		return;
+	}
 	if (r.in_fonttbl) {
 		if (u == ';') {
 			if (cur_fontdef >= 0 && cur_fontdef < MAX_FONTS) {
-				fname[fname_n] = '\0';
-				font_mono[cur_fontdef] = (uint8_t)(fname_family_mono ||
-				    strstr(fname, "Courier") || strstr(fname, "Mono") ||
-				    strstr(fname, "Consolas") || strstr(fname, "Fixedsys") ||
-				    strstr(fname, "Terminal") || strstr(fname, "Letter Gothic"));
-				font_sym[cur_fontdef] = (uint8_t)(strstr(fname, "Symbol") ? 1 :
-				    (strstr(fname, "Wingdings") || strstr(fname, "Webdings") ||
-				     strstr(fname, "Dingbats") || fname_charset2) ? 2 : 0);
+				char *nm = rfont_name[cur_fontdef];
+
+				nm[fname_n] = '\0';
+				while (fname_n && nm[fname_n - 1] == ' ') {
+					nm[--fname_n] = '\0';
+				}
+				if (rfont_fam[cur_fontdef] == 0 || ci_contains(nm, "courier")) {
+					int generic;
+
+					if (strcmp(guess_family(nm, &generic), "fnil")) {
+						rfont_fam[cur_fontdef] = (uint8_t)(generic == F_MONO ? 3 :
+						                                   generic == F_SANS ? 2 : 1);
+					}
+				}
+				font_sym[cur_fontdef] = (uint8_t)(ci_contains(nm, "symbol") ? 1 :
+				    (ci_contains(nm, "wingdings") || ci_contains(nm, "webdings") ||
+				     ci_contains(nm, "dingbats") || fname_charset2) ? 2 : 0);
 			}
 			fname_n = 0;
-		} else if (fname_n < (int)sizeof(fname) - 1 && u < 0x80) {
-			fname[fname_n++] = (char)u;
+		} else if (cur_fontdef >= 0 && cur_fontdef < MAX_FONTS && fname_n < FONT_NAME - 1 &&
+		           u >= 0x20 && u < 0x80 && u != '\'' && u != '"' && u != '<' && u != '&') {
+			rfont_name[cur_fontdef][fname_n++] = (char)u;
 		}
 		return;
 	}
@@ -1746,7 +2664,7 @@ static void byte_char(uint8_t b)
 	}
 	/* Bullets are often a Symbol (0xB7) or Wingdings character; other
 	 * symbol-font characters have no sensible Unicode match here. */
-	if (r.sym && b > 0x20 && !r.in_fonttbl) {
+	if (r.sym && b > 0x20 && !r.in_fonttbl && !r.in_fldinst) {
 		if (r.sym == 2 || b == 0xB7) {
 			uni_char(0x2022);
 			return;
@@ -1755,16 +2673,57 @@ static void byte_char(uint8_t b)
 	uni_char(cp_to_uni(g_hi, b));
 }
 
+/* The URL of a HYPERLINK field instruction, or 0. */
+static const char *field_url(void)
+{
+	char *s = fld_inst;
+	char *e;
+
+	fld_inst[fld_n] = '\0';
+	while (*s == ' ') {
+		s++;
+	}
+	if (!ci_equal_n(s, "hyperlink", 9)) {
+		return 0;
+	}
+	s += 9;
+	for (;;) {
+		while (*s == ' ') {
+			s++;
+		}
+		if (*s == '\\') {
+			/* A switch: \l "bookmark" is a link inside the document. */
+			if (lower(s[1]) == 'l') {
+				return 0;
+			}
+			s += 2;
+			continue;
+		}
+		break;
+	}
+	if (*s == '"') {
+		s++;
+		e = strchr(s, '"');
+	} else {
+		e = strchr(s, ' ');
+	}
+	if (e) {
+		*e = '\0';
+	}
+	return *s ? s : 0;
+}
+
 static const char *const skip_dests[] = {
 	"stylesheet", "info", "pict", "object", "header", "headerl",
 	"headerr", "headerf", "footer", "footerl", "footerr", "footerf", "footnote",
-	"fldinst", "xe", "tc", "bkmkstart", "bkmkend", "themedata", "listtable",
+	"xe", "tc", "bkmkstart", "bkmkend", "themedata", "listtable",
 	"listoverridetable", "rsidtbl", "generator", "colorschememapping",
 	"datastore", "latentstyles", "pgdsctbl", "mmathPr", "xmlnstbl", "filetbl",
 	"revtbl", "userprops", "nonshppict", "pn", "pnseclvl", "field_instr",
 	"wgrffmtfilter", "fchars", "lchars", "private", "atnid", "atnauthor",
 	"annotation", "atrfstart", "atrfend", "comment", "doccomm", "operator",
 	"title", "subject", "author", "keywords", "falt", "panose", "fname",
+	"shp", "shpinst", "shppict", "do", "datafield", "formfield",
 	0
 };
 
@@ -1780,12 +2739,43 @@ static int is_skip_dest(const char *w)
 	return 0;
 }
 
+static void set_font(long p)
+{
+	r.font = (int16_t)p;
+	r.mono = (p >= 0 && p < MAX_FONTS) ? rfont_fam[p] == 3 : 0;
+	r.sym = (p >= 0 && p < MAX_FONTS) ? font_sym[p] : 0;
+}
+
+static int16_t clamp_tw(long p)
+{
+	return (int16_t)(p < -14400 ? -14400 : p > 14400 ? 14400 : p);
+}
+
 static void ctrl_word(const char *w, int has_param, long p, int first_in_group, int starred)
 {
+	int on = !has_param || p != 0;
+
 	/* Destinations: decided by the first word of a group. */
 	if (first_in_group) {
+		if (!strcmp(w, "fldinst")) {
+			r.in_fldinst = 1;
+			fld_n = 0;
+			return;
+		}
+		if (!strcmp(w, "fldrslt")) {
+			const char *u = field_url();
+
+			if (u) {
+				strncpy(h_url, u, sizeof(h_url) - 1);
+				h_url[sizeof(h_url) - 1] = '\0';
+				link_seq = link_seq % 30000 + 1;
+				r.link = (int16_t)link_seq;
+			}
+			fld_n = 0;
+			return;
+		}
 		if (starred) {
-			/* {\*\name ...}: ignorable unless we know it (we know none). */
+			/* {\*\name ...}: ignorable unless we know it. */
 			r.skip = 1;
 			return;
 		}
@@ -1821,68 +2811,98 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 		if (!strcmp(w, "f")) {
 			cur_fontdef = (int)p;
 			fname_n = 0;
-			fname_family_mono = 0;
 			fname_charset2 = 0;
-		} else if (!strcmp(w, "fmodern")) {
-			fname_family_mono = 1;
-		} else if (!strcmp(w, "fcharset")) {
-			fname_charset2 = (p == 2);
+			if (p >= 0 && p < MAX_FONTS) {
+				rfont_name[p][0] = '\0';
+				rfont_fam[p] = 0;
+			}
+		} else if (cur_fontdef >= 0 && cur_fontdef < MAX_FONTS) {
+			if (!strcmp(w, "fmodern")) {
+				rfont_fam[cur_fontdef] = 3;
+			} else if (!strcmp(w, "fswiss")) {
+				rfont_fam[cur_fontdef] = 2;
+			} else if (!strcmp(w, "froman")) {
+				rfont_fam[cur_fontdef] = 1;
+			} else if (!strcmp(w, "fcharset")) {
+				fname_charset2 = (p == 2);
+			}
 		}
 		return;
 	}
-	if (r.skip) {
+	if (r.skip || r.in_fldinst) {
 		return;
 	}
 
-	if (!strcmp(w, "par") || !strcmp(w, "sect") || !strcmp(w, "page") || !strcmp(w, "row")) {
+	switch (w[0]) {
+	case 'b':
+		if (!strcmp(w, "b")) {
+			r.bold = (uint8_t)on;
+		} else if (!strcmp(w, "bullet")) {
+			uni_char(0x2022);
+		}
+		return;
+	case 'i':
+		if (!strcmp(w, "i")) {
+			r.italic = (uint8_t)on;
+		} else if (!strcmp(w, "intbl")) {
+			r.intbl = 1;
+		}
+		return;
+	}
+
+	if (!strcmp(w, "par") || !strcmp(w, "sect") || !strcmp(w, "page")) {
 		end_para();
+	} else if (!strcmp(w, "cell")) {
+		h_end_cell();
+	} else if (!strcmp(w, "row")) {
+		h_end_row();
 	} else if (!strcmp(w, "line")) {
 		open_para();
 		close_inline();
 		puts_("<br>");
 		h_last_space = 1;
-	} else if (!strcmp(w, "tab") || !strcmp(w, "cell")) {
+	} else if (!strcmp(w, "tab")) {
 		out_char('\t');
-	} else if (!strcmp(w, "b")) {
-		r.bold = (uint8_t)(!has_param || p != 0);
-	} else if (!strcmp(w, "i")) {
-		r.italic = (uint8_t)(!has_param || p != 0);
-	} else if (!strcmp(w, "ul") || !strcmp(w, "uld") || !strcmp(w, "uldb") ||
-	           !strcmp(w, "ulw") || !strcmp(w, "uldash") || !strcmp(w, "ulth") ||
-	           !strcmp(w, "ulwave")) {
-		r.under = (uint8_t)(!has_param || p != 0);
+	} else if (!strcmp(w, "ul") || !strcmp(w, "uld") || !strcmp(w, "ulw") ||
+	           !strcmp(w, "uldash") || !strcmp(w, "ulth") || !strcmp(w, "ulwave")) {
+		r.under = (uint8_t)on;
+	} else if (!strcmp(w, "uldb")) {
+		r.under = (uint8_t)(on ? 2 : 0);
 	} else if (!strcmp(w, "ulnone")) {
 		r.under = 0;
 	} else if (!strcmp(w, "strike") || !strcmp(w, "striked")) {
-		r.strike = (uint8_t)(!has_param || p != 0);
+		r.strike = (uint8_t)on;
 	} else if (!strcmp(w, "super")) {
 		r.vpos = 1;
 	} else if (!strcmp(w, "sub")) {
 		r.vpos = 2;
 	} else if (!strcmp(w, "nosupersub")) {
 		r.vpos = 0;
+	} else if (!strcmp(w, "caps")) {
+		r.caps = (uint8_t)(on ? 1 : 0);
+	} else if (!strcmp(w, "scaps")) {
+		r.caps = (uint8_t)(on ? 2 : 0);
 	} else if (!strcmp(w, "plain")) {
-		r.bold = r.italic = r.under = r.strike = r.vpos = 0;
+		r.bold = r.italic = r.under = r.strike = r.vpos = r.caps = 0;
 		r.size = 24;
-		r.font = (int16_t)deff;
-		r.color = 0;
-		r.mono = (deff >= 0 && deff < MAX_FONTS) ? font_mono[deff] : 0;
-		r.sym = (deff >= 0 && deff < MAX_FONTS) ? font_sym[deff] : 0;
+		r.color = r.bg = 0;
+		set_font(deff);
 	} else if (!strcmp(w, "fs")) {
 		if (has_param && p >= 2 && p <= 255) {
 			r.size = (uint8_t)p;
 		}
 	} else if (!strcmp(w, "f")) {
-		r.font = (int16_t)p;
-		r.mono = (p >= 0 && p < MAX_FONTS) ? font_mono[p] : 0;
-		r.sym = (p >= 0 && p < MAX_FONTS) ? font_sym[p] : 0;
+		set_font(p);
 	} else if (!strcmp(w, "cf")) {
 		r.color = (int16_t)(p < 0 || p > 255 ? 0 : p);
+	} else if (!strcmp(w, "cb") || !strcmp(w, "highlight") || !strcmp(w, "chcbpat")) {
+		r.bg = (int16_t)(p < 0 || p > 255 ? 0 : p);
 	} else if (!strcmp(w, "deff")) {
 		deff = (int)p;
 	} else if (!strcmp(w, "pard")) {
 		r.align = 0;
-		r.li = 0;
+		r.li = r.ri = r.fi = r.sb = r.sa = r.sl = 0;
+		r.intbl = 0;
 	} else if (!strcmp(w, "qc")) {
 		r.align = 1;
 	} else if (!strcmp(w, "qr")) {
@@ -1892,7 +2912,18 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 	} else if (!strcmp(w, "ql")) {
 		r.align = 0;
 	} else if (!strcmp(w, "li")) {
-		r.li = (int16_t)(p < 0 ? 0 : p > 14400 ? 14400 : p);
+		r.li = clamp_tw(p);
+	} else if (!strcmp(w, "ri")) {
+		r.ri = clamp_tw(p);
+	} else if (!strcmp(w, "fi")) {
+		r.fi = clamp_tw(p);
+	} else if (!strcmp(w, "sb")) {
+		r.sb = clamp_tw(p);
+	} else if (!strcmp(w, "sa")) {
+		r.sa = clamp_tw(p);
+	} else if (!strcmp(w, "sl")) {
+		/* \sl1000 is "auto" in some writers; ignore it. */
+		r.sl = (int16_t)(p == 1000 ? 0 : clamp_tw(p));
 	} else if (!strcmp(w, "uc")) {
 		r.uc = (uint8_t)(p < 0 ? 0 : p > 8 ? 8 : p);
 	} else if (!strcmp(w, "u")) {
@@ -1910,8 +2941,6 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 		uni_char(0x201C);
 	} else if (!strcmp(w, "rdblquote")) {
 		uni_char(0x201D);
-	} else if (!strcmp(w, "bullet")) {
-		uni_char(0x2022);
 	} else if (!strcmp(w, "emspace") || !strcmp(w, "enspace") || !strcmp(w, "qmspace")) {
 		uni_char(' ');
 	}
@@ -1930,23 +2959,25 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 	memset(&r, 0, sizeof(r));
 	r.uc = 1;
 	r.size = 24;
-	memset(font_mono, 0, sizeof(font_mono));
+	memset(rfont_name, 0, sizeof(rfont_name));
+	memset(rfont_fam, 0, sizeof(rfont_fam));
 	memset(font_sym, 0, sizeof(font_sym));
-	fname_charset2 = 0;
 	deff = 0;
 	cur_fontdef = -1;
 	fname_n = 0;
-	fname_family_mono = 0;
-	h_para = h_open_b = h_open_i = h_open_u = h_open_s = h_open_v = h_open_span = 0;
-	h_span_size = 24;
-	h_span_mono = 0;
-	h_span_color = 0;
+	fname_charset2 = 0;
 	nrcolors = 0;
 	col_set = 0;
 	col_r = col_g = col_b = 0;
+	fld_n = 0;
+	h_url[0] = '\0';
+	link_seq = 0;
+	h_para = h_open_b = h_open_i = h_open_u = h_open_s = h_open_v = h_open_span = h_open_a = 0;
+	h_span[0] = '\0';
 	h_last_space = 0;
 	skip_bytes = 0;
 	pending_high = 0;
+	t_open = tr_open = td_open = 0;
 
 	puts_("<html><head><meta charset=\"utf-8\"></head><body>\n");
 
@@ -1971,7 +3002,14 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 			if (rover) {
 				rover--;
 			} else if (rdepth) {
+				/* Paragraph state belongs to the paragraph, not the group,
+				 * for the table flag: keep it when a group ends mid-row. */
+				uint8_t intbl = r.intbl;
+
 				r = rs[--rdepth];
+				if (intbl && !r.in_fonttbl && !r.skip) {
+					r.intbl = intbl;
+				}
 			}
 			first_in_group = 0;
 			skip_bytes = 0;
@@ -2028,7 +3066,9 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 					}
 					break;
 				case '\r': case '\n':
-					if (!r.skip) end_para();  /* \<newline> is \par */
+					if (!r.skip && !r.in_fonttbl && !r.in_colortbl && !r.in_fldinst) {
+						end_para();     /* \<newline> is \par */
+					}
 					break;
 				case '\t':
 					out_char('\t');
@@ -2064,7 +3104,9 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 				pos++;                  /* the delimiting space */
 			}
 			if (!strcmp(w, "bin")) {
-				pos += (has_param && p > 0) ? (uint32_t)p : 0;   /* raw data */
+				if (has_param && p > 0) {
+					pos = (uint32_t)p > cb - pos ? cb : pos + (uint32_t)p;   /* raw data */
+				}
 				first_in_group = 0;
 				continue;
 			}
@@ -2082,7 +3124,10 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 		if (c == '\r' || c == '\n') {
 			continue;
 		}
-		if (r.in_colortbl && !r.skip) {
+		if (r.skip) {
+			continue;
+		}
+		if (r.in_colortbl) {
 			if (c == ';' && nrcolors < RTF_MAX_COLORS) {
 				rcolors[nrcolors++] = col_set ?
 				    (((uint32_t)(col_r & 255) << 16) | ((uint32_t)(col_g & 255) << 8) |
@@ -2090,13 +3135,6 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 				col_set = 0;
 				col_r = col_g = col_b = 0;
 			}
-			continue;
-		}
-		if (r.in_fonttbl && !r.skip) {
-			out_char(c);
-			continue;
-		}
-		if (r.skip) {
 			continue;
 		}
 		if (c >= 0x80) {
@@ -2109,9 +3147,10 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 	}
 
 	if (h_para) {
-		close_inline();
+		close_anchor();
 		puts_("</p>\n");
 	}
+	close_table();
 	puts_("</body></html>\n");
 	put('\0');
 	return o_n;

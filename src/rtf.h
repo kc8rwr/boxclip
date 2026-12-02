@@ -5,12 +5,16 @@
  *
  * The VirtualBox host offers formatted text as HTML (UTF-8).  Windows 3.x
  * word processors (WordPerfect, Word for Windows, Ami Pro) exchange it as
- * "Rich Text Format".  These converters keep the common formatting:
- * bold, italic, underline, strike-through, superscript/subscript,
- * monospace, font size, text colour, headings, paragraphs, line breaks,
- * lists, simple tables (cells separated by tabs) and centred/right-aligned
- * paragraphs.  Background colours, images, links and exact layout are
- * dropped.
+ * "Rich Text Format".  These converters keep bold, italic, underline
+ * (single/double), strike-through, superscript/subscript, small/all caps,
+ * font names and sizes, text and background colour, links, headings,
+ * paragraphs with indents, spacing and alignment, lists and tables.
+ * Images and page layout are dropped.
+ *
+ * The RTF written uses only what RTF 1.0-era readers (Word 2/6, WordPerfect
+ * 6/7, Ami Pro) know, plus \highlight beside \cb for newer readers;
+ * unknown control words are skipped by every RTF reader.  Nested tables are
+ * flattened, since RTF of that age can't nest them.
  *
  * Both functions run in two passes: call with out == 0 to get the size
  * (including the terminating NUL), allocate, and call again.

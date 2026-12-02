@@ -123,13 +123,18 @@ the way Guest Additions do on newer Windows:
   Rich Text Format on the clipboard (WordPerfect for Windows, Word for
   Windows, Ami Pro).  When the host offers HTML -- Firefox, LibreOffice,
   Thunderbird and most Linux programs do -- VBCLIPW converts it to RTF, and
-  RTF copied in Windows reaches the host as HTML.  Bold, italic, underline,
-  strike-through, superscript/subscript, monospace, font sizes, text
-  colour, headings, paragraphs, lists, centring and simple tables (cells
-  separated by tabs) carry over; background colours, images and links
-  don't.  Firefox only puts colours on the clipboard when the page sets
-  them on the text itself, so text coloured by a style sheet arrives
-  black; LibreOffice copies always include colour.  Plain text is always
+  RTF copied in Windows reaches the host as HTML.  What carries over: bold,
+  italic, underline (single and double), strike-through,
+  superscript/subscript, small caps and all caps, font names and sizes,
+  text and background colour, links, headings, paragraphs with their
+  indents, spacing and alignment, lists, and tables.  Images inside the
+  text don't (pictures copy separately), and characters outside the
+  Windows code page become "?".  VBCLIPW writes only RTF that Word 2/6-era
+  programs know, so older programs drop what they can't show instead of
+  misreading it (a link shows as its text, for example).  Firefox only puts
+  colours and fonts on the clipboard when the page sets them on the text
+  itself; text styled by a style sheet arrives plain.  LibreOffice copies
+  always include them.  Plain text is always
   offered alongside, so Notepad and other programs paste as before.  Write
   3.1 doesn't use RTF on the clipboard and pastes plain text.
 

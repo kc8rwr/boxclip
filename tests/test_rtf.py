@@ -141,7 +141,7 @@ check("LibreOffice reads entities", "& <tag> éé€ x" in text, repr(text))
 check("list items", "•\tone" in text and "•\ttwo styled" in text and "1.\ta" in text and "2.\tb" in text,
       repr(text))
 check("pre keeps lines", "line 1\n  indented\ttab\n\nafter blank" in text, repr(text))
-check("table cells", "H1\tH2\nc1\tc2" in text, repr(text))
+check("table rows", b"\\trowd" in rtf and rtf.count(b"\\cell ") == 4 and rtf.count(b"\\row") == 2, repr(rtf))
 check("br is a line break", "centred\nsecond line" in text or "centred second line" in text, repr(text))
 check("unknown characters become ?", "emoji ? ?mega" in text, repr(text))
 
@@ -214,6 +214,73 @@ check("LibreOffice: colours", "c00000" in (lc.fmt("red")[1] or "").lower() + str
 many = "".join('<span style="color:#%06x">c%d</span> ' % (i * 0x050403 + 1, i) for i in range(50))
 rm, err = to_rtf("<p>" + many + "</p>")
 check("more than 32 colours", rm is not None and rm.count(b";\\red") == 32, err)
+
+# RTF 1.0 extras: links, fonts, caps, double underline, backgrounds, spacing, tables.
+extras = ("""<p>Before <a href="https://example.com/?a=1&amp;b=2">a link</a> after.
+<span style="font-family:'Comic Sans MS', cursive">comic</span>
+<span style="font-family:-apple-system, 'Segoe UI', sans-serif">segoe</span>
+<span style="font-variant:small-caps">Small Caps</span> <span style="text-transform:uppercase">upper</span>
+<u style="text-decoration-style:double">dbl</u> <mark>marked</mark>
+<span style="background-color:#ccffcc">greenbg</span></p>
+<p style="margin-left:1in;text-indent:-0.5in;margin-top:12pt;margin-bottom:6pt;line-height:150%">Hanging.</p>
+<table border="1"><tr><th>H1</th><th>H2</th><th>H3</th></tr>
+<tr><td>c1</td><td colspan="2">c2 wide <b>bold</b><p>second para</p></td></tr>
+<tr><td>x<table><tr><td>in1</td><td>in2</td></tr></table></td><td></td><td>z</td></tr></table>
+<table border="0"><tr><td>nb1</td><td>nb2</td></tr></table>
+<p>After table</p>""")
+rx, err = to_rtf(extras)
+check("extras convert", rx is not None, err)
+rx = rx or b""
+check("link field", b'{\\field{\\*\\fldinst HYPERLINK "https://example.com/?a=1&b=2"}{\\fldrslt \\ul\\cf1 a link}}' in rx,
+      repr(rx[:400]))
+check("font table names", b"Comic Sans MS;}" in rx and b"\\fswiss\\fcharset0 Segoe UI;}" in rx and b"apple" not in rx)
+check("caps and double underline", b"\\scaps" in rx and b"\\caps " in rx and b"\\uldb" in rx)
+check("background", b"\\cb2\\highlight2" in rx and b"\\cb3\\highlight3" in rx)
+check("paragraph spacing", b"\\sb240\\sa120\\sl360\\li1440\\fi-720" in rx, repr(rx))
+check("table cell widths", b"\\cellx3120" in rx and b"\\cellx6240\\clbrdrt" in rx and
+      b"\\cellx3120\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10\\cellx9360" in rx)
+check("nested table flattened", b"in1\\tab in2\\cell" in rx)
+check("border=0 table", b"\\cellx4680\\cellx9360" in rx)
+check("rtf 1.0 only", re.search(rb"\\u-?[0-9]|\\uc[0-9]|\\itap|\\nestcell|\\trpadd|\\clpad", rx) is None)
+
+lx = lo_html(rx)
+lp2 = Struct()
+lp2.feed(lx)
+check("LibreOffice: link", 'href="https://example.com/?a=1&amp;b=2"' in lx)
+check("LibreOffice: font name", "Comic Sans MS" in lx)
+check("LibreOffice: small caps", "small-caps" in lx)
+check("LibreOffice: table", lx.count("<td") >= 9 and 'colspan="2"' in lx, lx[-2000:])
+import io, zipfile
+odt = lo_convert(rx, "rtf", "odt")
+odt_xml = zipfile.ZipFile(io.BytesIO(odt)).read("content.xml").decode() if odt else ""
+check("LibreOffice: background", 'background-color="#ffff00"' in odt_xml and 'background-color="#ccffcc"' in odt_xml)
+check("LibreOffice: hanging indent", "text-indent: -0.5in" in lx and "margin-left: 1in" in lx)
+
+hx, err = to_html(rx)
+check("extras back to html", hx is not None, err)
+px = parse(hx or b"<p></p>")
+hs = (hx or b"").decode()
+check("html well formed (extras)", not px.bad and not px.stack, (px.bad, px.stack))
+check("html link", '<a href="https://example.com/?a=1&amp;b=2">' in hs and "a" in px.fmt("a link")[0])
+check("html fonts", "Comic Sans MS" in px.fmt("comic")[1] and "small-caps" in px.fmt("Small Caps")[1] and
+      "uppercase" in px.fmt("upper")[1] and "underline double" in px.fmt("dbl")[1])
+check("html backgrounds", "background-color:#ffff00" in px.fmt("marked")[1] and "background-color:#ccffcc" in px.fmt("greenbg")[1])
+check("html spacing", "margin-left:72pt;text-indent:-36pt;line-height:18pt" in hs, hs)
+check("html table", hs.count("<table") == 1 and hs.count("<tr>") == 4 and "td" in px.fmt("c1")[0] and
+      "td" in px.fmt("nb2")[0] and "td" not in px.fmt("After table")[0], hs)
+
+# Word 6 style table and link from RTF.
+w6t, err = to_html((r"{\rtf1\ansi\deff0{\fonttbl{\f0\froman Times New Roman;}{\f1\fswiss Arial;}}"
+                    r"\trowd\trgaph108\trleft-108\cellx2000\cellx4000\pard\plain\intbl {\f1 A1}\cell \pard\intbl B1\cell"
+                    r"\pard\intbl\row\trowd\trgaph108\cellx2000\cellx4000\pard\intbl A2\cell\pard\intbl {\b B2}\cell"
+                    r"\pard\intbl\row\pard\plain after {\field{\*\fldinst { HYPERLINK http://x.org/y }}{\fldrslt {go}}}"
+                    r" and {\field{\*\fldinst HYPERLINK \\l " + '"here"' + r"}{\fldrslt local}}\par}").encode())
+pw = parse(w6t or b"<p></p>")
+ws = (w6t or b"").decode()
+check("rtf table", not pw.bad and not pw.stack and ws.count("<tr>") == 2 and ws.count("<td>") == 4 and
+      "td" in pw.fmt("B2")[0] and "b" in pw.fmt("B2")[0] and "Arial" in pw.fmt("A1")[1] and
+      "td" not in pw.fmt("after")[0], ws)
+check("rtf link", '<a href="http://x.org/y">' in ws and "a" in pw.fmt("go")[0] and "a" not in pw.fmt("local")[0], ws)
 
 # --- RTF -> HTML -------------------------------------------------------------
 
