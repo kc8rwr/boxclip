@@ -59,9 +59,8 @@ static void usage(void)
 		"  VBPASTE /L         Stay in conventional memory (default: load high if possible)\n"
 		"  VBPASTE /U         Unload\n"
 		"\n"
-		"Press the hotkey again while pasting to stop.  Beeps and a red ! marker:\n"
-		"1 = nothing to paste (or a Windows DOS box: use the window's Edit > Paste\n"
-		"there), 2 = text too big for the buffer, 3 = no host clipboard.\n",
+		"Press the hotkey again while pasting to stop.  When nothing can be typed,\n"
+		"VBPASTE beeps and shows the reason at the top right of the screen.\n",
 		stderr);
 }
 

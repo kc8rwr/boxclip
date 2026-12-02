@@ -97,13 +97,18 @@ static uint8_t win_enh_check(void);
 
 /* --- beeps ---------------------------------------------------------------- */
 
-/* A visible signal to go with the beeps, for setups where the speaker
- * can't be heard (and VirtualBox doesn't show the VGA border): " ! ", " !! "
- * or " !!! " in white on red at the top right of a text screen for about
- * two seconds.  Text modes only; afterwards the original characters are
+/* A visible message to go with the beeps, for setups where the speaker
+ * can't be heard: white on red at the top right of a text screen for about
+ * three seconds.  Text modes only; afterwards the original characters are
  * put back unless the program has redrawn them meanwhile. */
-#define MARKER_ATTR 0x4F00
-#define MARKER_TICKS 36
+#define MARKER_ATTR  0x4F00
+#define MARKER_TICKS 54
+#define MARKER_MAX   44
+
+static const char msg_no_text[]  = " VBPASTE: no text on host clipboard ";
+static const char msg_too_big[]  = " VBPASTE: too big for buffer, try /B:n ";
+static const char msg_no_host[]  = " VBPASTE: no host clipboard ";
+static const char msg_windows[]  = " VBPASTE: use the window's Edit > Paste ";
 
 static void marker_hide(void)
 {
@@ -111,22 +116,20 @@ static void marker_hide(void)
 	uint8_t i;
 
 	for (i = 0; i < tsr.marker_len; i++) {
-		uint16_t mine = MARKER_ATTR | (uint8_t)((i == 0 || i == tsr.marker_len - 1) ? ' ' : '!');
-
-		if (cell[i] == mine) {
-			cell[i] = tsr.marker_save[i];
+		if ((cell[i] & 0xFF00) == MARKER_ATTR) {
+			cell[i] = tsr.marker_save[i];       /* still ours: restore */
 		}
 	}
 	tsr.marker_ticks = 0;
 	tsr.marker_len = 0;
 }
 
-static void marker_show(uint8_t count)
+static void marker_show(const char *msg)
 {
 	uint8_t mode = BDA8(0x49);
 	uint16_t cols = BDA16(0x4A);
 	uint16_t __far *cell;
-	uint8_t i;
+	uint8_t i, len;
 
 	if (!tsr.marker) {
 		return;
@@ -134,16 +137,18 @@ static void marker_show(uint8_t count)
 	if (tsr.marker_ticks) {
 		marker_hide();
 	}
-	if ((mode > 3 && mode != 7) || cols < 10 || cols > 132) {
+	for (len = 0; msg[len] && len < MARKER_MAX; len++) {
+	}
+	if ((mode > 3 && mode != 7) || cols < len || cols > 132) {
 		return;                                 /* graphics mode: leave it */
 	}
-	tsr.marker_len = (uint8_t)(count + 2);
+	tsr.marker_len = len;
 	tsr.marker_seg = mode == 7 ? 0xB000 : 0xB800;
-	tsr.marker_off = BDA16(0x4E) + (cols - tsr.marker_len) * 2;
+	tsr.marker_off = BDA16(0x4E) + (cols - len) * 2;
 	cell = (uint16_t __far *)MK_FP(tsr.marker_seg, tsr.marker_off);
-	for (i = 0; i < tsr.marker_len; i++) {
+	for (i = 0; i < len; i++) {
 		tsr.marker_save[i] = cell[i];
-		cell[i] = MARKER_ATTR | (uint8_t)((i == 0 || i == tsr.marker_len - 1) ? ' ' : '!');
+		cell[i] = MARKER_ATTR | (uint8_t)msg[i];
 	}
 	tsr.marker_ticks = MARKER_TICKS;
 }
@@ -167,9 +172,9 @@ static void speaker(int on)
 	}
 }
 
-static void beep(uint8_t count)
+static void beep(uint8_t count, const char *msg)
 {
-	marker_show(count);
+	marker_show(msg);
 	tsr.beeps_left = count;
 	tsr.beep_gap = 0;
 	tsr.beep_ticks = 3;
@@ -344,7 +349,7 @@ static void fetch(void)
 		if (al != 0x00 && al != 0x80) {
 			/* In a Windows DOS box, Windows' own Edit > Paste does this,
 			 * and our keyboard buffer tricks would land in the wrong VM. */
-			beep(1);
+			beep(1, msg_windows);
 			return;
 		}
 	}
@@ -353,7 +358,7 @@ static void fetch(void)
 	tsr.needed = 0;
 	rc = host_connect();
 	if (rc < 0) {
-		beep(3);                                /* no host clipboard */
+		beep(3, msg_no_host);
 		return;
 	}
 	/* The host's Linux backend refuses reads while it is still asking X11
@@ -373,11 +378,11 @@ static void fetch(void)
 	host_disconnect(tsr.client);
 
 	if (rc == VINF_BUFFER_OVERFLOW) {
-		beep(2);                                /* too big for the buffer */
+		beep(2, msg_too_big);
 		return;
 	}
 	if (rc < 0 || tsr.needed < 2) {
-		beep(1);                                /* nothing to paste */
+		beep(1, msg_no_text);
 		return;
 	}
 	tsr.last_char = 0;
