@@ -31,11 +31,16 @@ command | VBCLIP     copy the command's output to the host clipboard
 VBCLIP < file        copy a text file to the host clipboard
 VBCLIP /P            show what's on the host clipboard
 VBCLIP /P > file     paste the host clipboard into a file
+VBCLIP /F            save files copied on the host into this directory
+VBCLIP /F /L         list the files copied on the host
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `/P` | Paste: write the host clipboard to standard output |
+| `/F` | Files: save the files and folders copied on the host here |
+| `/L` | With `/F`: only list them |
+| `/O` | With `/F`: replace files that already exist |
 | `/W` | Use the Windows clipboard instead of the host's (DOS box under Windows) |
 | `/C:nnn` | Use code page *nnn* instead of the active one |
 | `/Q` | Quiet: no status messages |
@@ -46,7 +51,7 @@ Exit codes (for `IF ERRORLEVEL` in batch files):
 | Code | Meaning |
 | --- | --- |
 | 0 | Done |
-| 1 | The host clipboard has no text (`/P`) |
+| 1 | The host clipboard has no text (`/P`) or no files (`/F`) |
 | 2 | Error (message on screen) |
 
 ### Copying
@@ -61,6 +66,22 @@ is copied on the host).  Paste on the host first, then press a key in DOS.
 `VBCLIP /P` writes the text to standard output.  Redirect it to a file for
 anything long: DOS draws text on screen one character at a time, so
 scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
+
+### Files from the host (experimental)
+
+Copy files or folders in the host's file manager, then run `VBCLIP /F` in
+DOS: they are saved into the current directory, folders included, with
+the host's dates.  Long names get DOS 8.3 names (`Long File Name.txt`
+becomes `LONGFI~1.TXT`).  `VBCLIP /F /L` lists what would be saved.
+
+This uses VirtualBox's shared clipboard file transfers (VirtualBox 7.1 or
+later).  They are off by default; turn them on with the VM powered off:
+
+```
+VBoxManage modifyvm "VM name" --clipboard-file-transfers enabled
+```
+
+and in the VM window under Devices > Shared Clipboard > File Transfers.
 
 ## Paste into any DOS program: VBPASTE
 
@@ -255,6 +276,8 @@ the official Guest Additions use.
 | `src/plat_dos.c` | DOS: find the device through the PCI BIOS, lock the request area with VDS |
 | `src/plat_w16.c` | Windows: the same through DPMI, request area from GlobalDosAlloc, page-locked buffers |
 | `src/shcl.c`   | Shared Clipboard protocol: features, peek/get, read/write, cancel |
+| `src/shcltx.c` | Shared Clipboard file transfers: status handshake, file lists, file reads |
+| `src/vbfiles.c` | VBCLIP /F: saving host files in DOS, 8.3 names |
 | `src/xlat.c`   | Code page conversion |
 | `src/dib.c`    | Converts host images to bitmaps Windows 3.1 can use |
 | `src/rtf.c`    | Converts host HTML to RTF and Windows RTF to HTML |

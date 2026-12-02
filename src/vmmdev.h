@@ -46,7 +46,14 @@
 #define VINF_BUFFER_OVERFLOW        41L
 #define VINF_TRY_AGAIN              52L
 #define VINF_HGCM_ASYNC_EXECUTE     2903L
+#define VERR_GENERAL_FAILURE        (-1L)
 #define VERR_NOT_IMPLEMENTED        (-12L)
+#define VERR_NOT_FOUND              (-78L)
+#define VERR_CANCELLED              (-70L)
+#define VERR_TIMEOUT                (-40L)
+#define VERR_PATH_NOT_FOUND         (-103L)
+#define VERR_FILE_NOT_FOUND         (-102L)
+#define VERR_NO_MORE_FILES          (-201L)
 #define VERR_NOT_SUPPORTED          (-37L)
 #define VERR_ACCESS_DENIED          (-38L)
 #define VERR_BUFFER_OVERFLOW        (-41L)

@@ -7,6 +7,7 @@
  *   VBCLIP < FILE.TXT     copy a file to the host clipboard
  *   VBCLIP /P > FILE.TXT  paste the host clipboard into a file
  *   VBCLIP /P             show the host clipboard
+ *   VBCLIP /F             save files copied on the host here (/L lists them)
  *
  * Under the hood this is the guest half of VirtualBox's Shared Clipboard
  * service, reached over HGCM like the official Guest Additions do.
@@ -26,6 +27,7 @@
 #include "dosmem.h"
 #include "xms.h"
 #include "winclip.h"
+#include "vbfiles.h"
 
 /* Test builds for shells without 2> (e.g. DOSBox): send messages to stdout. */
 #ifdef VBCLIP_MSG_STDOUT
@@ -33,7 +35,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "1.4"
+#define VBCLIP_VERSION "1.5"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -70,12 +72,15 @@ static void usage(void)
 		"  VBCLIP < file        Copy a text file to the host clipboard\n"
 		"  VBCLIP /P            Paste the host clipboard to the screen\n"
 		"  VBCLIP /P > file     Paste the host clipboard into a file\n"
+		"  VBCLIP /F            Save files copied on the host into this directory\n"
+		"  VBCLIP /F /L         List the files copied on the host\n"
 		"\n"
+		"  /O      With /F: replace existing files\n"
 		"  /W      Use the Windows clipboard instead of the host's (DOS box)\n"
 		"  /C:nnn  Use code page nnn instead of the active one\n"
 		"  /Q      Quiet: no status messages\n"
 		"\n"
-		"Exit codes: 0 done, 1 host clipboard has no text, 2 error.\n"
+		"Exit codes: 0 done, 1 host clipboard has no text (/F: no files), 2 error.\n"
 		"\n"
 		"When copying, VBCLIP stays until you press a key, because the host\n"
 		"fetches the text from the guest at the moment you paste it there.\n",
@@ -730,7 +735,7 @@ static int do_copy(void)
 
 int main(int argc, char **argv)
 {
-	int paste = 0;
+	int paste = 0, files = 0, list = 0, overwrite = 0;
 	int i;
 
 	g_cpnum = 0;
@@ -744,6 +749,15 @@ int main(int argc, char **argv)
 		switch (toupper((unsigned char)a[1])) {
 		case 'P':
 			paste = 1;
+			break;
+		case 'F':
+			files = 1;
+			break;
+		case 'L':
+			list = 1;
+			break;
+		case 'O':
+			overwrite = 1;
 			break;
 		case 'Q':
 			g_quiet = 1;
@@ -772,5 +786,16 @@ int main(int argc, char **argv)
 		g_cp = cp_table(437);
 	}
 
+	if (files || list) {
+		vbfiles_opts_t o;
+
+		memset(&o, 0, sizeof(o));
+		o.cp = g_cp;
+		o.list_only = list;
+		o.overwrite = overwrite;
+		o.quiet = g_quiet;
+		o.brk = &g_break;
+		return files_receive(&o);
+	}
 	return paste ? do_paste() : do_copy();
 }

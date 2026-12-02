@@ -1,4 +1,4 @@
-VBCLIP 1.4 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
+VBCLIP 1.5 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
 ========================================================================
 
 Copy and paste text between a DOS or Windows 3.1 / WfW 3.11 virtual
@@ -16,13 +16,17 @@ USAGE
   VBCLIP < file        Copy a text file to the host clipboard
   VBCLIP /P            Show what's on the host clipboard
   VBCLIP /P > file     Paste the host clipboard into a file
+  VBCLIP /F            Save files copied on the host into this directory
+  VBCLIP /F /L         List the files copied on the host
 
+  /O      With /F: replace existing files
   /W      Use the Windows clipboard instead of the host's (DOS box)
   /C:nnn  Use code page nnn instead of the active one
   /Q      Quiet: no status messages
   /?      Help
 
-  Exit codes:  0 = done,  1 = host clipboard has no text,  2 = error
+  Exit codes:  0 = done,  1 = host clipboard has no text (/F: no files),
+               2 = error
 
 
 COPYING
@@ -31,6 +35,20 @@ The host asks the guest for the text at the moment something on the host
 pastes it.  So after "DIR | VBCLIP", VBCLIP stays until you press a key
 (or something else is copied on the host).  Paste on the host first, then
 press a key in DOS.
+
+
+FILES FROM THE HOST (EXPERIMENTAL)
+
+Copy files or folders in the host's file manager, then run VBCLIP /F:
+they are saved into the current directory, folders included.  Long names
+get DOS 8.3 names (LONGFI~1.TXT).  VBCLIP /F /L only lists them.
+
+Needs VirtualBox 7.1 or later with clipboard file transfers turned on
+(off by default).  With the VM powered off:
+
+  VBoxManage modifyvm "VM name" --clipboard-file-transfers enabled
+
+and in the VM window: Devices > Shared Clipboard > File Transfers.
 
 
 PASTE INTO ANY DOS PROGRAM (VBPASTE.EXE)

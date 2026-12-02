@@ -29,13 +29,13 @@
 /* Most parameters any message we might have to skip carries. */
 #define SKIP_MAX_PARMS          8
 
-static int32_t report_features(shcl_t *s)
+static int32_t report_features(shcl_t *s, uint64_t features)
 {
 	hgcm_call_t __far *c;
 	int32_t rc;
 
 	c = vbox_call_init(&s->vb, VBOX_SLOT_CALL, s->client, FN_REPORT_FEATURES, 2);
-	parm_u64(c, 0, SHCL_GF_CONTEXT_ID);
+	parm_u64(c, 0, features);
 	parm_u64(c, 1, GF1_MUST_BE_ONE);
 	rc = vbox_call(&s->vb, VBOX_SLOT_CALL);
 	if (rc < 0) {
@@ -51,6 +51,11 @@ static int32_t report_features(shcl_t *s)
 
 int32_t shcl_open(shcl_t *s)
 {
+	return shcl_open_ex(s, SHCL_GF_CONTEXT_ID);
+}
+
+int32_t shcl_open_ex(shcl_t *s, uint64_t features)
+{
 	int32_t rc;
 
 	memset(s, 0, sizeof(*s));
@@ -65,7 +70,7 @@ int32_t shcl_open(shcl_t *s)
 	}
 	s->connected = true;
 
-	if (report_features(s) < 0 || !(s->host_features & HF_CONTEXT_ID)) {
+	if (report_features(s, features) < 0 || !(s->host_features & HF_CONTEXT_ID)) {
 		s->legacy = true;
 	}
 	return 0;
@@ -115,6 +120,14 @@ const char *shcl_strerror(int32_t rc)
 	case VERR_NO_DATA:
 	case VERR_SHCLPB_NO_DATA:
 		return "no data in that format";
+	case VERR_NOT_FOUND:
+	case VERR_FILE_NOT_FOUND:
+	case VERR_PATH_NOT_FOUND:
+		return "not found on the host";
+	case VERR_TIMEOUT:
+		return "the host didn't answer in time";
+	case VERR_CANCELLED:
+		return "cancelled";
 	default:
 		sprintf(buf, "VirtualBox error %ld", (long)rc);
 		return buf;

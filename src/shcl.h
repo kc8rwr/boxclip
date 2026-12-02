@@ -6,9 +6,8 @@
  * Speaks the current ("context ID") protocol: report features on connect,
  * peek/get host messages, context IDs on data writes.  Falls back to the
  * legacy protocol (single blocking get-message call) on hosts that don't
- * know the feature report.  File transfers are not implemented yet; they
- * would be enabled by adding SHCL_GF_TRANSFERS to the reported features and
- * handling the transfer messages in the caller's dispatcher.
+ * know the feature report.  File transfers (VirtualBox 7.1+) are in
+ * shcltx.c; a client that wants them opens with SHCL_GF_TRANSFERS.
  */
 
 #ifndef SHCL_H
@@ -35,6 +34,9 @@
 #define SHCL_GF_CONTEXT_ID      0x1ULL
 #define SHCL_GF_TRANSFERS       0x2ULL
 
+/* Host features (VBOX_SHCL_HF_XXX). */
+#define SHCL_HF_TRANSFERS       0x2ULL      /* VirtualBox 7.1 and later */
+
 typedef struct {
 	vbox_t   vb;
 	uint32_t client;
@@ -48,6 +50,9 @@ typedef struct {
 /** Finds VMMDev, connects to the clipboard service, negotiates features.
  *  @returns 0 or a negative status (see shcl_strerror). */
 int32_t shcl_open(shcl_t *s);
+
+/** Like shcl_open, reporting the given guest features (SHCL_GF_XXX). */
+int32_t shcl_open_ex(shcl_t *s, uint64_t features);
 
 /** Cancels any wait and disconnects. */
 void shcl_close(shcl_t *s);
