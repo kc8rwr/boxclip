@@ -3,7 +3,7 @@
 
 #include "cptab.h"
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp437[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
@@ -24,7 +24,7 @@ static const uint16_t cp437[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp737[128] = {
 	0x0391, 0x0392, 0x0393, 0x0394, 0x0395, 0x0396, 0x0397, 0x0398,
 	0x0399, 0x039A, 0x039B, 0x039C, 0x039D, 0x039E, 0x039F, 0x03A0,
@@ -45,7 +45,7 @@ static const uint16_t cp737[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp775[128] = {
 	0x0106, 0x00FC, 0x00E9, 0x0101, 0x00E4, 0x0123, 0x00E5, 0x0107,
 	0x0142, 0x0113, 0x0156, 0x0157, 0x012B, 0x0179, 0x00C4, 0x00C5,
@@ -66,7 +66,7 @@ static const uint16_t cp775[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp850[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
@@ -87,7 +87,7 @@ static const uint16_t cp850[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp852[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x016F, 0x0107, 0x00E7,
 	0x0142, 0x00EB, 0x0150, 0x0151, 0x00EE, 0x0179, 0x00C4, 0x0106,
@@ -108,7 +108,7 @@ static const uint16_t cp852[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp855[128] = {
 	0x0452, 0x0402, 0x0453, 0x0403, 0x0451, 0x0401, 0x0454, 0x0404,
 	0x0455, 0x0405, 0x0456, 0x0406, 0x0457, 0x0407, 0x0458, 0x0408,
@@ -129,7 +129,7 @@ static const uint16_t cp855[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp857[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x0131, 0x00C4, 0x00C5,
@@ -150,7 +150,7 @@ static const uint16_t cp857[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp858[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
@@ -171,7 +171,7 @@ static const uint16_t cp858[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp860[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E3, 0x00E0, 0x00C1, 0x00E7,
 	0x00EA, 0x00CA, 0x00E8, 0x00CD, 0x00D4, 0x00EC, 0x00C3, 0x00C2,
@@ -192,7 +192,7 @@ static const uint16_t cp860[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp861[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00D0, 0x00F0, 0x00DE, 0x00C4, 0x00C5,
@@ -213,7 +213,7 @@ static const uint16_t cp861[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp862[128] = {
 	0x05D0, 0x05D1, 0x05D2, 0x05D3, 0x05D4, 0x05D5, 0x05D6, 0x05D7,
 	0x05D8, 0x05D9, 0x05DA, 0x05DB, 0x05DC, 0x05DD, 0x05DE, 0x05DF,
@@ -234,7 +234,7 @@ static const uint16_t cp862[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp863[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00C2, 0x00E0, 0x00B6, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x2017, 0x00C0, 0x00A7,
@@ -255,7 +255,7 @@ static const uint16_t cp863[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp865[128] = {
 	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
 	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
@@ -276,7 +276,7 @@ static const uint16_t cp865[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp866[128] = {
 	0x0410, 0x0411, 0x0412, 0x0413, 0x0414, 0x0415, 0x0416, 0x0417,
 	0x0418, 0x0419, 0x041A, 0x041B, 0x041C, 0x041D, 0x041E, 0x041F,
@@ -297,7 +297,7 @@ static const uint16_t cp866[128] = {
 };
 #endif
 
-#ifndef VBCLIP_WIN
+#if 1
 static const uint16_t cp869[128] = {
 	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0386, 0x0000,
 	0x00B7, 0x00AC, 0x00A6, 0x2018, 0x2019, 0x0388, 0x2015, 0x0389,
@@ -487,49 +487,49 @@ static const uint16_t cp1257[128] = {
 #endif
 
 const cptab_t cptabs[] = {
-#ifndef VBCLIP_WIN
+#if 1
 	{ 437, cp437 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 737, cp737 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 775, cp775 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 850, cp850 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 852, cp852 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 855, cp855 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 857, cp857 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 858, cp858 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 860, cp860 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 861, cp861 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 862, cp862 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 863, cp863 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 865, cp865 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 866, cp866 },
 #endif
-#ifndef VBCLIP_WIN
+#if 1
 	{ 869, cp869 },
 #endif
 #ifdef VBCLIP_WIN

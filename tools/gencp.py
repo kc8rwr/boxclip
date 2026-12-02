@@ -19,8 +19,9 @@ out.append("")
 out.append('#include "cptab.h"')
 out.append("")
 def guard(cp):
-	# DOS tool gets the OEM pages, the Windows agent the ANSI ones.
-	return "#ifdef VBCLIP_WIN" if cp >= 1000 else "#ifndef VBCLIP_WIN"
+	# The DOS programs get the OEM pages; the Windows agent gets the ANSI
+	# ones for text and the OEM ones for file names.
+	return "#ifdef VBCLIP_WIN" if cp >= 1000 else "#if 1"
 
 for cp in PAGES:
 	codec = codecs.lookup("cp%d" % cp)

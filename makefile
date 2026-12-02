@@ -26,7 +26,7 @@ WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/
 
 DOSOBJS = translit.obj vbclip.obj vbfiles.obj shcltx.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
 PASTEOBJS = tsrstub.obj pastetsr.obj translit.tob vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
-WINOBJS = translit.wob vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
+WINOBJS = translit.wob vbclipw.wob vbfiles.wob shcltx.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
 
 .EXTENSIONS:
 .EXTENSIONS: .exe .obj .wob .tob .c .h .asm
@@ -54,11 +54,11 @@ pastetsr.obj: src/pastetsr.c src/pastetsr.h src/vbox.h src/vmmdev.h src/translit
 translit.tob: src/translit.c src/translit.h
 	$(CC) $(TSRFLAGS) -dIN_TSR -fo=$@ src/translit.c
 
-vbclipw.res: src/vbclipw.rc src/vbclipw.ico
-	wrc -q -r -bt=windows -i=src -fo=$@ src/vbclipw.rc
+vbclipw.res: src/vbclipw.rc src/vbclipw.h src/vbclipw.ico
+	wrc -q -r -bt=windows -i=src -i=$(%WATCOM)/h/win -fo=$@ src/vbclipw.rc
 
 vbclipw.exe: $(WINOBJS) vbclipw.res
-	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k op resource=vbclipw.res file { $(WINOBJS) }
+	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k op resource=vbclipw.res library commdlg, shell file { $(WINOBJS) }
 
 .c.obj: .AUTODEPEND
 	$(CC) $(DOSFLAGS) -fo=$@ $<

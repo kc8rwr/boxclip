@@ -20,7 +20,8 @@
  *   VBCLIPW /S     show the running copy's connection status
  *
  * VBCLIPW sits at the bottom of the screen as an icon; clicking it opens a
- * menu with the settings below and "Make clipboard plain text".
+ * menu with the settings below, "Make clipboard plain text" and the file
+ * commands.  Files dropped on the icon go on the host clipboard.
  *
  * WIN.INI:
  *   [VBCLIP]
@@ -34,8 +35,14 @@
  * The menu writes Unicode=, BasicChars= and TextOnly= back, so they persist.
  */
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
+#include <direct.h>
+#include <dos.h>
 #include <windows.h>
+#include <commdlg.h>
+#include <shellapi.h>
 
 #include "shcl.h"
 #include "xlat.h"
@@ -43,6 +50,8 @@
 #include "plat_w16.h"
 #include "dib.h"
 #include "rtf.h"
+#include "vbfiles.h"
+#include "vbclipw.h"
 
 #define APP_NAME        "VBCLIPW"
 #define APP_TITLE       "VBCLIP clipboard agent"
@@ -86,6 +95,17 @@ static BOOL      g_own_real;            /* we own the clipboard with real data
 #define IDM_PLAIN       0x0150
 #define IDM_STATUS      0x0160
 #define IDM_BASIC       0x0170
+#define IDM_SENDFILES   0x0180
+#define IDM_RECVFILES   0x0190
+
+/* File transfers (vbfiles.c). */
+static const uint16_t *g_cp_oem;        /* DOS code page, for file names */
+static vbf_tx_t *g_tx;                  /* files on offer to the host */
+static BOOL      g_files_busy;          /* receiving: the host link is in use */
+static volatile int g_files_cancel;
+static HWND      g_progress;            /* receiving: progress dialog */
+static uint32_t  g_host_raw;            /* host formats, unfiltered */
+static char      g_dest[80];            /* last folder pasted into */
 
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
@@ -107,8 +127,11 @@ static void pause_ms(DWORD ms)
 	}
 }
 
+static void end_offer(void);
+
 static void disconnect(const char *why, int32_t rc)
 {
+	end_offer();
 	if (g_connected) {
 		shcl_close(&g_s);
 		g_connected = FALSE;
@@ -390,9 +413,10 @@ static void report_windows_clipboard(void)
 {
 	uint32_t formats = 0;
 
-	if (!g_connected || (GetClipboardOwner() == g_hwnd && !g_own_real)) {
+	if (!g_connected || g_files_busy || (GetClipboardOwner() == g_hwnd && !g_own_real)) {
 		return;                         /* nothing new, or it's the host's own */
 	}
+	end_offer();                        /* the new Windows clipboard replaces it */
 	if (IsClipboardFormatAvailable(CF_TEXT) || IsClipboardFormatAvailable(CF_OEMTEXT)) {
 		formats |= SHCL_FMT_UNICODETEXT;
 	}
@@ -668,7 +692,7 @@ static void answer_host_read(uint32_t fmt)
  * other failures (busy, sharing off) are retried later. */
 static int try_connect(void)
 {
-	int32_t rc = shcl_open(&g_s);
+	int32_t rc = shcl_open_ex(&g_s, SHCL_GF_CONTEXT_ID | SHCL_GF_TRANSFERS);
 
 	g_connect_rc = rc;
 	if (rc < 0) {
@@ -698,6 +722,9 @@ static void handle_host_message(uint32_t msg, uint32_t arg)
 {
 	uint32_t formats = 0, fmt = 0;
 
+	if (g_tx && !g_s.legacy && files_serve(g_tx, msg, arg) != VBF_OTHER) {
+		return;                         /* the host fetching offered files */
+	}
 	switch (msg) {
 	case SHCL_MSG_FORMATS_REPORT:
 		if (g_s.legacy) {
@@ -705,6 +732,7 @@ static void handle_host_message(uint32_t msg, uint32_t arg)
 		} else if (shcl_get_formats(&g_s, &formats) < 0) {
 			break;
 		}
+
 		/* Empty reports are placeholders (sent on connect) or a cleared
 		 * host clipboard; leave the Windows clipboard alone for those.
 		 * Right after we offered text, a report may just be the host
@@ -712,6 +740,10 @@ static void handle_host_message(uint32_t msg, uint32_t arg)
 		 * for text it is waiting to get from us. */
 		if (g_offered_at && GetTickCount() - g_offered_at < OFFER_GRACE_MS) {
 			break;
+		}
+		if (formats) {
+			g_host_raw = formats;
+			end_offer();                /* something else copied on the host */
 		}
 		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP | SHCL_FMT_HTML;
 		if (formats) {
@@ -748,6 +780,9 @@ static void on_timer(void)
 {
 	int n;
 
+	if (g_files_busy) {
+		return;                         /* receiving files uses the link */
+	}
 	if (!g_connected) {
 		if (g_reconnect_wait) {
 			g_reconnect_wait--;
@@ -791,7 +826,7 @@ static void on_timer(void)
 
 static void show_title(void)
 {
-	SetWindowText(g_hwnd, g_text_only ? "VBCLIP (text)" : "VBCLIP");
+	SetWindowText(g_hwnd, g_tx ? "VBCLIP (files)" : g_text_only ? "VBCLIP (text)" : "VBCLIP");
 }
 
 static void update_menu(void)
@@ -829,6 +864,9 @@ static void build_menu(void)
 	AppendMenu(m, MF_STRING, IDM_TEXTONLY, "Plain &text only");
 	AppendMenu(m, MF_STRING, IDM_PLAIN, "Make clipboard &plain text");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
+	AppendMenu(m, MF_STRING, IDM_SENDFILES, "Copy &files to host...");
+	AppendMenu(m, MF_STRING, IDM_RECVFILES, "Paste host files &here...");
+	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_STATUS, "Connection st&atus...");
 	update_menu();
 }
@@ -842,7 +880,7 @@ static void settings_changed(void)
 		if (g_host_all) {
 			offer_host();
 		}
-	} else {
+	} else if (!g_tx) {
 		report_windows_clipboard();
 	}
 }
@@ -914,6 +952,421 @@ static void make_plain(void)
 	}
 }
 
+/* ---------------------------------------------------------- file hooks */
+
+/* vbfiles.c reports through these.  Its text is in the DOS code page. */
+
+static char g_line[160];                /* line being put together */
+static unsigned g_line_n;
+static char g_errors[900];              /* problems, for the final message */
+static char g_last[160];                /* last progress line */
+
+void vbf_print(int kind, const char *fmt, ...)
+{
+	char buf[300], *p;
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsprintf(buf, fmt, ap);
+	va_end(ap);
+	for (p = buf; *p; p++) {
+		if (*p != '\n') {
+			if (g_line_n < sizeof(g_line) - 1) {
+				g_line[g_line_n++] = *p;
+			}
+			continue;
+		}
+		g_line[g_line_n] = '\0';
+		g_line_n = 0;
+		{
+			char *l = g_line;
+
+			if (!strncmp(l, "VBCLIP: ", 8)) {
+				l += 8;
+			}
+			while (*l == ' ') {
+				l++;
+			}
+			OemToAnsi(l, l);
+			if (kind == VBF_ERR) {
+				if (strlen(g_errors) + strlen(l) + 2 < sizeof(g_errors)) {
+					strcat(g_errors, l);
+					strcat(g_errors, "\n");
+				}
+			} else if (*l) {
+				strcpy(g_last, l);
+				if (g_progress) {
+					SetDlgItemText(g_progress, IDC_STATUS, l);
+				}
+			}
+		}
+	}
+}
+
+void vbf_poll(void)
+{
+	MSG m;
+
+	while (PeekMessage(&m, 0, 0, 0, PM_REMOVE)) {
+		if (!g_progress || !IsDialogMessage(g_progress, &m)) {
+			TranslateMessage(&m);
+			DispatchMessage(&m);
+		}
+	}
+}
+
+static wbuf_t g_fbufs[2];
+
+uint32_t vbf_mem_alloc(uint32_t cb)
+{
+	unsigned k;
+
+	for (k = 0; k < 2; k++) {
+		if (!g_fbufs[k].h) {
+			return wbuf_alloc(&g_fbufs[k], cb) ? 0 : g_fbufs[k].lin;
+		}
+	}
+	return 0;
+}
+
+void __far *vbf_mem_ptr(uint32_t blk, uint32_t off)
+{
+	unsigned k;
+
+	for (k = 0; k < 2; k++) {
+		if (g_fbufs[k].h && g_fbufs[k].lin == blk) {
+			return (void __far *)(g_fbufs[k].p + off);
+		}
+	}
+	return 0;
+}
+
+void vbf_mem_free(uint32_t blk)
+{
+	unsigned k;
+
+	for (k = 0; k < 2; k++) {
+		if (blk && g_fbufs[k].h && g_fbufs[k].lin == blk) {
+			wbuf_free(&g_fbufs[k]);
+		}
+	}
+}
+
+static void clear_messages(void)
+{
+	g_errors[0] = g_last[0] = '\0';
+	g_line_n = 0;
+}
+
+/* --------------------------------------------------- files to the host */
+
+static void end_offer(void)
+{
+	if (g_tx) {
+		files_offer_end(g_tx, 0);
+		g_tx = 0;
+		if (g_show_icon) {
+			show_title();
+		}
+	}
+}
+
+/* Puts files on the host clipboard.  names are Windows (ANSI) paths. */
+static void offer_files(char **names, int n)
+{
+	vbfiles_opts_t o;
+	int i;
+
+	if (!g_connected || g_files_busy) {
+		MessageBox(g_hwnd, "VBCLIPW is not connected to the host right now.",
+		           APP_TITLE, MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+	for (i = 0; i < n; i++) {
+		AnsiToOem(names[i], names[i]);  /* file names are in the DOS code page */
+	}
+	end_offer();
+	clear_messages();
+	memset(&o, 0, sizeof(o));
+	o.cp = g_cp_oem;
+	o.quiet = 1;
+	g_tx = files_offer(&g_s, &o, n, (const char *const *)names);
+	if (!g_tx) {
+		MessageBox(g_hwnd, g_errors[0] ? g_errors : "The files couldn't be offered to the host.",
+		           APP_TITLE, MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+	g_offered_at = GetTickCount();      /* the host may echo our report */
+	g_host_formats = g_host_all = 0;
+	g_host_raw = 0;                     /* the host clipboard is ours now */
+	if (g_show_icon) {
+		show_title();                   /* "VBCLIP (files)" until replaced */
+	}
+}
+
+static void on_drop(HDROP drop)
+{
+	static char paths[32][80];
+	char *names[32];
+	UINT n = DragQueryFile(drop, (UINT)-1, NULL, 0), i, k = 0;
+
+	for (i = 0; i < n && k < 32; i++) {
+		if (DragQueryFile(drop, i, paths[k], sizeof(paths[k])) < sizeof(paths[k]) - 1) {
+			names[k] = paths[k];
+			k++;
+		}
+	}
+	DragFinish(drop);
+	if (k) {
+		offer_files(names, (int)k);
+	}
+}
+
+/* "Copy files to host...": the standard Open dialog, several files at once. */
+static void choose_files(void)
+{
+	static char buf[1024];
+	char *names[32], dir[80];
+	OPENFILENAME ofn;
+	static char paths[32][80];
+	char *p, *q;
+	int n = 0;
+
+	buf[0] = '\0';
+	memset(&ofn, 0, sizeof(ofn));
+	ofn.lStructSize = sizeof(ofn);
+	ofn.hwndOwner = g_hwnd;
+	ofn.lpstrFilter = "All Files (*.*)\0*.*\0";
+	ofn.lpstrFile = buf;
+	ofn.nMaxFile = sizeof(buf);
+	ofn.lpstrTitle = "Copy Files to Host";
+	ofn.Flags = OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+	if (!GetOpenFileName(&ofn)) {
+		return;
+	}
+	/* One file: its full path.  Several: "DIR NAME1 NAME2 ...". */
+	p = strchr(buf, ' ');
+	if (!p) {
+		names[n++] = buf;
+	} else {
+		*p++ = '\0';
+		strncpy(dir, buf, sizeof(dir) - 2);
+		dir[sizeof(dir) - 2] = '\0';
+		if (dir[0] && dir[strlen(dir) - 1] != '\\') {
+			strcat(dir, "\\");
+		}
+		while (*p && n < 32) {
+			while (*p == ' ') {
+				p++;
+			}
+			q = p;
+			while (*p && *p != ' ') {
+				p++;
+			}
+			if (*p) {
+				*p++ = '\0';
+			}
+			if (*q && strlen(dir) + strlen(q) < sizeof(paths[0])) {
+				strcpy(paths[n], dir);
+				strcat(paths[n], q);
+				names[n] = paths[n];
+				n++;
+			}
+		}
+	}
+	if (n) {
+		offer_files(names, n);
+	}
+}
+
+/* ------------------------------------------------- files from the host */
+
+/* The folder picker: a list of folders and drives, File Manager style. */
+BOOL FAR PASCAL __export FolderDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+	char spec[96];
+
+	(void)lp;
+	switch (msg) {
+	case WM_INITDIALOG:
+		strcpy(spec, "*.*");
+		DlgDirList(dlg, spec, IDC_DIRS, IDC_PATH, DDL_DIRECTORY | DDL_DRIVES | DDL_EXCLUSIVE);
+		return TRUE;
+
+	case WM_COMMAND:
+		switch (wp) {
+		case IDC_DIRS:
+			if (HIWORD(lp) == LBN_DBLCLK) {
+				if (DlgDirSelect(dlg, spec, IDC_DIRS)) {
+					strcat(spec, "*.*");
+					DlgDirList(dlg, spec, IDC_DIRS, IDC_PATH,
+					           DDL_DIRECTORY | DDL_DRIVES | DDL_EXCLUSIVE);
+				}
+			}
+			return TRUE;
+		case IDOK:
+			/* DlgDirList made the shown folder the current one. */
+			if (!getcwd(g_dest, sizeof(g_dest) - 2)) {
+				g_dest[0] = '\0';
+			}
+			EndDialog(dlg, g_dest[0] != '\0');
+			return TRUE;
+		case IDCANCEL:
+			EndDialog(dlg, FALSE);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+BOOL FAR PASCAL __export ProgressDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+	(void)dlg;
+	(void)lp;
+	if (msg == WM_INITDIALOG) {
+		return TRUE;
+	}
+	if (msg == WM_COMMAND && wp == IDCANCEL) {
+		g_files_cancel = 1;
+		SetDlgItemText(dlg, IDC_STATUS, "Stopping...");
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/* An existing file: replace it? */
+static int confirm_replace(const char *dospath)
+{
+	char msg[160], path[90];
+	int r;
+
+	strncpy(path, dospath, sizeof(path) - 1);
+	path[sizeof(path) - 1] = '\0';
+	OemToAnsi(path, path);
+	sprintf(msg, "%s already exists.\n\nReplace it?", path);
+	r = MessageBox(g_progress ? g_progress : g_hwnd, msg, APP_TITLE,
+	               MB_YESNOCANCEL | MB_ICONQUESTION);
+	return r == IDYES ? 1 : r == IDNO ? 0 : -1;
+}
+
+static void receive_files(void)
+{
+	vbfiles_opts_t o;
+	FARPROC proc;
+	char dest[84];
+	uint32_t formats, msg = 0, arg = 0;
+	int ok, result;
+
+	if (!g_connected || g_s.legacy) {
+		MessageBox(g_hwnd, "VBCLIPW is not connected to the host right now.",
+		           APP_TITLE, MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+	if (g_tx) {
+		MessageBox(g_hwnd,
+		           "The host clipboard holds the files you copied from Windows.\n\n"
+		           "Copy files or a folder in the host's file manager first.",
+		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
+		return;
+	}
+	if (!(g_host_raw & SHCL_FMT_URI_LIST)) {
+		MessageBox(g_hwnd,
+		           "There are no files on the host clipboard.\n\n"
+		           "Copy files or a folder in the host's file manager first.  "
+		           "If you did, check that clipboard file transfers are on: "
+		           "Devices > Shared Clipboard > File Transfers in the VM window.",
+		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
+		return;
+	}
+
+	/* Where to?  Starts in the current folder, or the last one used. */
+	if (g_dest[0]) {
+		chdir(g_dest);
+		if (g_dest[1] == ':') {
+			unsigned drives;
+
+			_dos_setdrive((unsigned)((g_dest[0] | 0x20) - 'a' + 1), &drives);
+		}
+	}
+	proc = MakeProcInstance((FARPROC)FolderDlgProc, g_inst);
+	ok = DialogBox(g_inst, MAKEINTRESOURCE(DLG_FOLDER), g_hwnd, (DLGPROC)proc);
+	FreeProcInstance(proc);
+	if (ok <= 0) {
+		return;
+	}
+	strcpy(dest, g_dest);
+	if (dest[strlen(dest) - 1] != '\\') {
+		strcat(dest, "\\");
+	}
+
+	/* The transfer talks to the host directly: stop the background wait
+	 * and keep the timer out until it's done. */
+	end_offer();
+	g_files_busy = TRUE;
+	g_files_cancel = 0;
+	shcl_wait_cancel(&g_s);
+	{
+		DWORD t0 = GetTickCount();
+
+		while (!shcl_wait_done(&g_s) && GetTickCount() - t0 < 2000) {
+		}
+	}
+	if (shcl_wait_done(&g_s)) {
+		shcl_wait_result(&g_s, &msg, &arg); /* a real message stays queued */
+	}
+
+	clear_messages();
+	proc = MakeProcInstance((FARPROC)ProgressDlgProc, g_inst);
+	g_progress = CreateDialog(g_inst, MAKEINTRESOURCE(DLG_PROGRESS), g_hwnd, (DLGPROC)proc);
+	if (g_progress) {
+		ShowWindow(g_progress, SW_SHOWNORMAL);
+		UpdateWindow(g_progress);
+	}
+
+	formats = g_host_raw;
+	memset(&o, 0, sizeof(o));
+	o.cp = g_cp_oem;
+	o.brk = &g_files_cancel;
+	o.dest = dest;
+	o.confirm = confirm_replace;
+	o.formats = &formats;
+	result = files_receive_on(&g_s, &o);
+
+	if (g_progress) {
+		DestroyWindow(g_progress);
+		g_progress = 0;
+	}
+	FreeProcInstance(proc);
+	g_files_busy = FALSE;
+	if (formats != g_host_raw && formats) {
+		g_host_raw = formats;           /* the host clipboard changed meanwhile */
+		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP | SHCL_FMT_HTML;
+		if (formats) {
+			take_host(formats);
+		}
+	}
+	if (shcl_wait_start(&g_s) < 0) {
+		disconnect("couldn't restart waiting after a file transfer", 0);
+	}
+
+	{
+		static char text[1200];
+
+		if (g_files_cancel) {
+			strcpy(text, "Stopped.");
+		} else {
+			strcpy(text, g_last[0] ? g_last : "Done.");
+		}
+		if (g_errors[0]) {
+			strcat(text, "\n\n");
+			strncat(text, g_errors, sizeof(text) - strlen(text) - 1);
+		}
+		MessageBox(g_hwnd, text, APP_TITLE,
+		           MB_OK | (result == FILES_OK && !g_errors[0] ? MB_ICONINFORMATION : MB_ICONEXCLAMATION));
+	}
+}
+
 /* --------------------------------------------------------------- window */
 
 LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -940,6 +1393,10 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		return 0;                       /* stay an icon */
 
 	case WM_SYSCOMMAND:
+		if (g_files_busy && (wp & 0xFFF0) < 0xF000) {
+			MessageBeep(0);             /* wait until the files are pasted */
+			return 0;
+		}
 		switch (wp & 0xFFF0) {
 		case IDM_CONVERT + 0x10 * XL_CONVERT:
 		case IDM_CONVERT + 0x10 * XL_STRIP:
@@ -960,8 +1417,26 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		case IDM_STATUS:
 			PostMessage(hwnd, WM_VBCLIP_STATUS, 0, 0);
 			return 0;
+		case IDM_SENDFILES:
+			if (!g_files_busy) {
+				choose_files();
+			}
+			return 0;
+		case IDM_RECVFILES:
+			if (!g_files_busy) {
+				receive_files();
+			}
+			return 0;
 		}
 		break;
+
+	case WM_DROPFILES:
+		if (g_files_busy) {
+			DragFinish((HDROP)wp);
+		} else {
+			on_drop((HDROP)wp);
+		}
+		return 0;
 
 	case WM_DESTROYCLIPBOARD:
 		g_own_real = FALSE;             /* someone else owns it now */
@@ -989,6 +1464,9 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 	case WM_RENDERFORMAT: {
 		HANDLE h = 0;
 
+		if (g_files_busy) {
+			return 0;                   /* the host link is busy with files */
+		}
 		if (wp == CF_TEXT) {
 			h = render_host_text();
 		} else if (wp == CF_DIB) {
@@ -1061,6 +1539,9 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 
 	case WM_DESTROY:
 		KillTimer(hwnd, TIMER_ID);
+		if (g_show_icon) {
+			DragAcceptFiles(hwnd, FALSE);
+		}
 		if (g_in_chain) {
 			ChangeClipboardChain(hwnd, g_next_viewer);
 			g_in_chain = FALSE;
@@ -1100,7 +1581,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
 		           "VBCLIPW /U\tunload\n"
 		           "VBCLIPW /S\tshow connection status\n\n"
-		           "Click its icon for settings.  WIN.INI [VBCLIP]: CodePage=1252,\n"
+		           "Click its icon for settings and file transfers; drop files on it to "
+		           "put them on the host clipboard.  WIN.INI [VBCLIP]: CodePage=1252,\n"
 		           "Unicode=Convert|Strip|Raw, BasicChars=1|0, TextOnly=0|1, ShowIcon=0|1.",
 		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
@@ -1133,6 +1615,10 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		g_cp = cp_table(1252);
 	}
 	g_cpnum = cp;
+	g_cp_oem = cp_table((uint16_t)GetKBCodePage());
+	if (!g_cp_oem) {
+		g_cp_oem = cp_table(437);
+	}
 	/* Characters added to the Windows code pages after Windows 3.1 (the
 	 * euro sign, and Z/z with caron in 1252) are in no Windows 3.1 font,
 	 * so host text treats them as missing.  Bitmap fonts such as Notepad's
@@ -1182,6 +1668,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		}
 		build_menu();
 		show_title();
+		DragAcceptFiles(g_hwnd, TRUE);  /* files dropped on the icon */
 		ShowWindow(g_hwnd, SW_SHOWMINNOACTIVE);
 	} else if (!CreateWindow(CLASS_NAME, APP_TITLE, WS_OVERLAPPED, 0, 0, 0, 0,
 	                         0, 0, inst, NULL)) {

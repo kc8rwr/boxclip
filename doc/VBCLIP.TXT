@@ -42,6 +42,8 @@ press a key in DOS.
 
 FILES FROM THE HOST (EXPERIMENTAL)
 
+(In Windows, VBCLIPW does this from its icon; see WINDOWS 3.X below.)
+
 Copy files or folders in the host's file manager, then run VBCLIP /F:
 they are saved into the current directory, folders included.  Long names
 get DOS 8.3 names (LONGFI~1.TXT).  VBCLIP /F /L only lists them.
@@ -117,6 +119,11 @@ at the bottom of the screen as an icon labelled VBCLIP; click it for:
   Plain text only          only plain text both ways (icon: VBCLIP (text))
   Make clipboard plain text   strip the clipboard to its text once, then
                            paste -- Windows 3.1's "Paste as text"
+  Copy files to host...    pick files; they go on the host clipboard.
+                           Or drop files/folders from File Manager on
+                           the icon (it then reads VBCLIP (files)).
+  Paste host files here... save the files copied on the host into a
+                           folder you pick
   Connection status
   Close                    unload VBCLIPW
 
@@ -196,8 +203,8 @@ converts those; see "Limit to basic font characters" above for the rest.
 
 KNOWN LIMITS
 
-- VBCLIPW: text, formatted text and pictures; VBCLIP (DOS): plain text
-  and files (VBCLIP /F); VBPASTE: plain text.
+- VBCLIPW: text, formatted text, pictures and files; VBCLIP (DOS):
+  plain text and files (VBCLIP /F); VBPASTE: plain text.
 
 
 AUTHOR

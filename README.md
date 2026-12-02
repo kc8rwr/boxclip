@@ -6,13 +6,14 @@ for DOS or Windows 3.x; VBCLIP fills the clipboard part of that gap.  No
 Guest Additions, network or TSR needed.
 
 * **VBCLIP.EXE** for MS-DOS: `dir | VBCLIP` copies to the host clipboard,
-  `VBCLIP /P > FILE.TXT` pastes from it
+  `VBCLIP /P > FILE.TXT` pastes from it, `VBCLIP /F` copies files both ways
 * **VBPASTE.EXE** for MS-DOS: press Ctrl+Alt+V in any DOS program (EDIT,
   WordPerfect, a terminal...) and the host clipboard is typed in
 * **VBCLIPW.EXE** for Windows 3.1 / Windows for Workgroups 3.11: shares the
   clipboard automatically -- text, formatted text (RTF for WordPerfect and
   Word, HTML on the host) and images (screenshots, Paintbrush pictures) --
-  copy in Windows, paste on the host, and back
+  copy in Windows, paste on the host, and back.  Files too: drop them on
+  its icon to copy them to the host, or paste the host's files into a folder
 * Converts Unicode to and from DOS and Windows code pages (437, 850, 1252, ...),
   with ASCII look-alikes for everything else -- even emoji become emoticons
 * Handles big pastes (megabytes) through XMS in plain DOS
@@ -71,6 +72,9 @@ anything long: DOS draws text on screen one character at a time, so
 scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
 
 ### Files from the host (experimental)
+
+(For Windows 3.x, VBCLIPW does the same from its icon: see *Windows 3.x:
+VBCLIPW*.)
 
 Copy files or folders in the host's file manager, then run `VBCLIP /F` in
 DOS: they are saved into the current directory, folders included, with
@@ -222,8 +226,22 @@ for its menu:
 * **Make clipboard plain text:** strip what is on the clipboard right now
   down to its text, once -- click it, then paste.  The nearest Windows 3.1
   gets to "Paste as text".  The settings stay as they are.
+* **Copy files to host...:** pick files in the standard Open dialog (several
+  at once with Ctrl or Shift); they go on the host clipboard, to paste in
+  the host's file manager.  Faster still: **drag files or folders from File
+  Manager and drop them on the VBCLIP icon.**  The icon reads *VBCLIP
+  (files)* while they are on offer, until something else is copied.
+* **Paste host files here...:** saves the files and folders copied on the
+  host into a folder you pick (starting in the current folder, then the
+  last one used), with a progress window and Cancel.  Long names get DOS
+  8.3 names, existing files are only replaced if you say so.
 * **Connection status:** whether VBCLIPW is connected to the host.
 * **Close:** unload VBCLIPW.
+
+File transfers need clipboard file transfers turned on, and have the same
+VirtualBox limits as `VBCLIP /F` (see *Files from the host*).  Windows 3.x
+has no clipboard format for files, so File Manager's own Copy and Paste
+can't be used for this.
 
 Settings chosen in the menu take effect at once -- the next paste follows
 them, even for something already copied -- and are saved in `WIN.INI`, so
@@ -330,8 +348,9 @@ host writing to the wrong memory.
   open until the VM restarts -- harmless on VirtualBox 7.2, but on hosts that
   allow only one clipboard client it would lock others out.  VBCLIP catches
   Ctrl-C and Ctrl-Break to avoid this.
-* Text, formatted text and pictures only; files are not supported yet.
-  VBCLIP (DOS) is plain text only.
+* VBCLIP (DOS) does plain text and files; formatted text and pictures
+  need VBCLIPW.  File transfers are experimental and limited by VirtualBox
+  (see *Files from the host*).
 * VBCLIPW needs Windows 3.1 or later in 386 enhanced mode (standard mode
   should work but is untested).
 * When VBCLIP falls back to the Windows clipboard (hosts that allow only one

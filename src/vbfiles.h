@@ -1,5 +1,5 @@
 /*
- * VBCLIP - receive files from the host clipboard (DOS)
+ * VBCLIP - file transfers with the host clipboard (DOS and Windows 3.x)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -8,6 +8,7 @@
 #define VBFILES_H
 
 #include <stdint.h>
+#include "shcl.h"
 
 #define FILES_OK        0
 #define FILES_NONE      1       /* nothing to do: no files on the host clipboard */
@@ -19,15 +20,59 @@ typedef struct {
 	int overwrite;          /* /O: replace existing files */
 	int quiet;              /* /Q: no per-file output */
 	int verbose;            /* /V: show every host request */
-	volatile int *brk;      /* set by Ctrl-C */
+	volatile int *brk;      /* set to stop */
+	const char *dest;       /* receive into this folder ("" or ending in '\';
+	                           0 = current directory) */
+	int (*confirm)(const char *dospath);    /* an existing file: 1 replace,
+	                                           0 skip, -1 stop; 0 = overwrite */
+	uint32_t *formats;      /* in: host formats if known (0 = wait for the
+	                           report); out: the last report seen */
 } vbfiles_opts_t;
 
-/** Saves (or lists) the files copied on the host into the current
- *  directory.  @returns FILES_xxx. */
+/* --- on the caller's connection (opened with SHCL_GF_TRANSFERS) --- */
+
+/** Saves (or lists) the files copied on the host.  @returns FILES_xxx. */
+int files_receive_on(shcl_t *s, const vbfiles_opts_t *o);
+
+/** Offers files and folders (wildcards allowed) on the host clipboard.
+ *  Returns 0 after printing why not. */
+typedef struct vbf_tx vbf_tx_t;
+vbf_tx_t *files_offer(shcl_t *s, const vbfiles_opts_t *o, int argc, const char *const *argv);
+
+/** Handles one peeked host message for the offer.  Returns 0 if it was a
+ *  transfer message (answered), VBF_OTHER if not (left in the queue). */
+#define VBF_OTHER       1
+int files_serve(vbf_tx_t *t, uint32_t msg, uint32_t cparms);
+
+unsigned files_offer_count(const vbf_tx_t *t);
+
+/** Ends an offer; report prints what was sent. */
+void files_offer_end(vbf_tx_t *t, int report);
+
+/* --- DOS: own connection --- */
+
+/** Saves (or lists) the files copied on the host.  @returns FILES_xxx. */
 int files_receive(const vbfiles_opts_t *o);
 
-/** Puts the named files and folders (wildcards allowed) on the host
- *  clipboard and serves the host until a key is pressed.  @returns FILES_xxx. */
+/** Puts the named files and folders on the host clipboard and serves the
+ *  host until a key is pressed.  @returns FILES_xxx. */
 int files_send(const vbfiles_opts_t *o, int argc, char **argv);
+
+/* --- platform hooks (DOS: vbfiles.c; Windows: vbclipw.c) --- */
+
+#define VBF_OUT         0       /* progress, results */
+#define VBF_ERR         1       /* problems */
+
+/** Text in the DOS code page; pieces of a line until its '\n'. */
+void vbf_print(int kind, const char *fmt, ...);
+
+/** Called often during long operations (Windows: keeps the UI alive). */
+void vbf_poll(void);
+
+/** A buffer the host can reach by linear address: returns a handle (0 on
+ *  failure) that is also the linear address of its first byte. */
+uint32_t vbf_mem_alloc(uint32_t cb);
+void __far *vbf_mem_ptr(uint32_t blk, uint32_t off);
+void vbf_mem_free(uint32_t blk);
 
 #endif
