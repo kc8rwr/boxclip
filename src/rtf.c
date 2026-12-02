@@ -468,6 +468,7 @@ typedef struct {
 #define FL_LINK     1           /* this <a> started the current link */
 #define FL_REALROW  2           /* a row of a real RTF table */
 #define FL_BORDER   4           /* <table>: draw cell borders */
+#define FL_HIDDEN   8           /* display:none, visibility:hidden, hidden */
 
 static open_t st[MAX_DEPTH];
 static int depth;
@@ -1025,6 +1026,9 @@ static void apply_style(open_t *e, const char *s)
 					e->bg = rgb == 0xFFFFFFUL ? 0 : color_index(rgb);
 				}
 			}
+		} else if ((!strcmp(prop, "display") && strstr(val, "none")) ||
+		           (!strcmp(prop, "visibility") && (strstr(val, "hidden") || strstr(val, "collapse")))) {
+			e->flags |= FL_HIDDEN;
 		} else if (!strcmp(prop, "text-align")) {
 			if (strstr(val, "center")) {
 				e->align = 1;
@@ -1566,6 +1570,12 @@ static void pop_to(int k)
 	while (depth > k) {
 		open_t *e = &st[--depth];
 
+		if (e->flags & FL_HIDDEN) {
+			if (skip_depth) {
+				skip_depth--;
+			}
+			continue;                   /* it had no other effect */
+		}
 		if (e->flags & FL_LINK) {
 			link_close(0);
 		}
@@ -1620,6 +1630,7 @@ static char g_attr[256];        /* style, plus face= and color= */
 static char g_align[12];
 static char g_href[256];
 static int g_border;            /* border=: -1 absent, else the number */
+static int g_hidden;            /* hidden attribute */
 
 /* Skips to after the end tag "</name" ... ">" (script, style, title). */
 static void skip_raw(const char *name)
@@ -1773,6 +1784,19 @@ static void start_tag(const char *name, int self_close)
 	}
 	if (g_attr[0]) {
 		apply_style(e, g_attr);
+	}
+	if (g_hidden) {
+		e->flags |= FL_HIDDEN;
+	}
+	if (e->flags & FL_HIDDEN) {
+		/* Hidden: its contents are skipped, and it doesn't start a
+		 * paragraph, row or link. */
+		if (e->flags & FL_LINK) {
+			link_state = 0;
+		}
+		e->flags = FL_HIDDEN;
+		skip_depth++;
+		return;
 	}
 
 	switch (d->kind) {
@@ -1938,6 +1962,7 @@ static int read_tag(void)
 	g_href[0] = '\0';
 	g_colspan = 1;
 	g_border = -1;
+	g_hidden = 0;
 	for (;;) {
 		char an[8], num[8];
 		int an_n = 0, which;
@@ -1974,6 +1999,9 @@ static int read_tag(void)
 			if (!strcmp(an, "border")) {
 				g_border = 1;           /* bare "border" */
 			}
+			if (!strcmp(an, "hidden")) {
+				g_hidden = 1;
+			}
 			break;
 		}
 		if (c == '/') {
@@ -1989,6 +2017,9 @@ static int read_tag(void)
 			if (!strcmp(an, "border")) {
 				g_border = 1;
 			}
+			if (!strcmp(an, "hidden")) {
+				g_hidden = 1;
+			}
 			if (c == 0) {
 				break;                  /* end of input */
 			}
@@ -1997,6 +2028,9 @@ static int read_tag(void)
 		}
 		/* which: 1 style, 2 align, 3 face/color (appended to style),
 		 * 4 href, 5 colspan/border (numbers) */
+		if (!strcmp(an, "hidden")) {
+			g_hidden = 1;
+		}
 		which = !strcmp(an, "style") ? 1 : !strcmp(an, "align") ? 2 : !strcmp(an, "href") ? 4 :
 		        (!strcmp(an, "colspan") || !strcmp(an, "border")) ? 5 : 0;
 		if (!strcmp(an, "face") || !strcmp(an, "color")) {
@@ -2265,6 +2299,7 @@ typedef struct {
 	uint8_t size;           /* half points */
 	uint8_t sym;            /* 1 Symbol, 2 Wingdings-like, 3 other symbol font */
 	uint8_t intbl;          /* paragraph is in a table */
+	uint8_t hidden;         /* \\v: hidden text */
 	int8_t align;
 	int16_t font;
 	int16_t color, bg;      /* colour table indexes, 0 automatic */
@@ -2597,6 +2632,9 @@ static void out_char(uint32_t u)
 	if (r.skip) {
 		return;
 	}
+	if (r.hidden && !r.in_fldinst && !r.in_fonttbl) {
+		return;                         /* \\v hidden text */
+	}
 	if (r.in_fldinst) {
 		if (u >= 0x20 && u < 0x80 && fld_n < (int)sizeof(fld_inst) - 1) {
 			fld_inst[fld_n++] = (char)u;
@@ -2901,7 +2939,12 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 		h_end_cell();
 	} else if (!strcmp(w, "row")) {
 		h_end_row();
+	} else if (!strcmp(w, "v")) {
+		r.hidden = (uint8_t)on;
 	} else if (!strcmp(w, "line")) {
+		if (r.hidden) {
+			return;
+		}
 		open_para();
 		close_inline();
 		puts_("<br>");
@@ -2928,7 +2971,7 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 	} else if (!strcmp(w, "scaps")) {
 		r.caps = (uint8_t)(on ? 2 : 0);
 	} else if (!strcmp(w, "plain")) {
-		r.bold = r.italic = r.under = r.strike = r.vpos = r.caps = 0;
+		r.bold = r.italic = r.under = r.strike = r.vpos = r.caps = r.hidden = 0;
 		r.size = 24;
 		r.color = r.bg = 0;
 		set_font(deff);
@@ -3176,7 +3219,7 @@ static uint32_t do_pict(const uint8_t H *in, uint32_t pos, uint32_t cb)
 	memset(&pic, 0, sizeof(pic));
 	pic.scalex = pic.scaley = 100;
 	end = scan_pict(in, pos, cb, 0);
-	if (r.skip || r.in_fonttbl || r.in_colortbl || r.in_fldinst || !pic.nbytes) {
+	if (r.skip || r.hidden || r.in_fonttbl || r.in_colortbl || r.in_fldinst || !pic.nbytes) {
 		return end;
 	}
 

@@ -400,6 +400,18 @@ sodt = lo_convert(sb_rtf or b"", "html", "odt", "HTML (StarWriter)")
 sxml = zipfile.ZipFile(io.BytesIO(sodt)).read("content.xml").decode() if sodt else ""
 check("LibreOffice: no paragraph gaps", 'fo:margin-bottom="0in"' in sxml and 'fo:line-height="100%"' in sxml, sxml[-1500:])
 
+# Hidden text is dropped both ways.
+hr_, err = to_rtf('<p>shown <span style="display:none">gone1</span><span style="visibility: hidden">gone2</span>'
+                  '<b hidden>gone3</b><a href="http://x" style="display:none">gone4</a> <i>end</i></p>'
+                  '<table><tr style="display:none"><td>gone5</td></tr><tr><td>c1</td><td>c2</td></tr></table>')
+check("html hidden dropped", hr_ is not None and b"gone" not in hr_ and b"shown" in hr_ and b"\\i end" in hr_
+      and b"field" not in hr_ and hr_.count(b"\\row") == 1 and hr_.count(b"\\cellx") == 2, repr(hr_))
+hh, err = to_html(r"{\rtf1\ansi{\fonttbl{\f0 Times New Roman;}}\pard shown {\v hidden1}{\v\b hidden2\v0 back}"
+                  r" {\v {\pict\dibitmap0 00}}x\v hidden3\plain  plain\par}".encode())
+hhs = (hh or b"").decode()
+check("rtf hidden dropped", "hidden" not in hhs and "shown" in hhs and "back" in hhs and "plain" in hhs and
+      "<img" not in hhs and "b" in parse(hh or b"<p></p>").fmt("back")[0], hhs)
+
 # Our own RTF back to HTML keeps the formatting.
 back, err = to_html(rtf)
 check("round trip runs", back is not None, err)
