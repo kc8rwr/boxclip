@@ -25,6 +25,7 @@
 #include "xlat.h"
 #include "dosmem.h"
 #include "xms.h"
+#include "winclip.h"
 
 /* Test builds for shells without 2> (e.g. DOSBox): send messages to stdout. */
 #ifdef VBCLIP_MSG_STDOUT
@@ -32,7 +33,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "1.0"
+#define VBCLIP_VERSION "1.1"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -97,15 +98,87 @@ static void fail(const char *step, int32_t rc)
 	fprintf(stderr, "VBCLIP: %s: %s\n", step, shcl_strerror(rc));
 }
 
+/* Connects to the host clipboard.  Returns 0 when connected, 1 when VBCLIP
+ * should use the Windows clipboard instead (a Windows DOS box where the
+ * VBCLIPW agent holds the host connection), -1 on error (already reported). */
 static int open_clipboard(shcl_t *s)
 {
 	int32_t rc = shcl_open(s);
 
+	if (rc == VERR_RESOURCE_BUSY && winclip_available()) {
+		return 1;
+	}
 	if (rc < 0) {
 		fail("connecting to the shared clipboard", rc);
 		return -1;
 	}
 	return 0;
+}
+
+/* Paste through the Windows clipboard (the agent keeps it in sync). */
+static int paste_via_windows(void)
+{
+	uint32_t size = winclip_text_size(), buf, i;
+	unsigned written;
+
+	if (size == 0) {
+		say("VBCLIP: the clipboard has no text\n");
+		return EXIT_NOTEXT;
+	}
+	buf = dos_alloc(size + 1);
+	if (!buf) {
+		fprintf(stderr,
+		        "VBCLIP: Windows clipboard text is too big for DOS memory\n"
+		        "        (about %lu characters; up to about %lu fit here)\n",
+		        (unsigned long)size, (unsigned long)dos_maxfree());
+		return EXIT_ERROR;
+	}
+	if (winclip_get_text(buf)) {
+		dos_free(buf);
+		fputs("VBCLIP: couldn't read the Windows clipboard\n", stderr);
+		return EXIT_ERROR;
+	}
+	/* Write up to the terminating NUL, in chunks. */
+	for (i = 0; i < size; ) {
+		unsigned n = (size - i > 16384) ? 16384 : (unsigned)(size - i);
+		const char __far *p = (const char __far *)lin_ptr(buf + i);
+		unsigned k;
+
+		for (k = 0; k < n && p[k]; k++) {
+		}
+		_dos_write(1, (void __far *)p, k, &written);
+		if (k < n || g_break) {
+			break;
+		}
+		i += n;
+	}
+	dos_free(buf);
+	return EXIT_OK;
+}
+
+/* Copy through the Windows clipboard.  The text at lin is in the DOS code
+ * page; Windows converts it for Windows programs. */
+static int copy_via_windows(uint32_t lin, uint32_t len)
+{
+	uint32_t i;
+
+	for (i = 0; i < len; i++) {
+		if (*(uint8_t __far *)lin_ptr(lin + i) == 0x1A) {
+			break;                      /* Ctrl-Z: DOS end of text */
+		}
+	}
+	len = i;
+	*(uint8_t __far *)lin_ptr(lin + len) = 0;
+	if (winclip_put_text(lin, len)) {
+		fputs("VBCLIP: couldn't write the Windows clipboard\n", stderr);
+		return EXIT_ERROR;
+	}
+	if (!g_quiet) {
+		fprintf(stderr, "VBCLIP: %lu characters copied to the Windows clipboard\n"
+		                "        (the VBCLIPW agent passes them to the host).\n",
+		        (unsigned long)len);
+	}
+	return EXIT_OK;
 }
 
 static uint32_t bios_ticks(void)
@@ -314,7 +387,12 @@ static int do_paste(void)
 	int32_t rc = 0;
 	int tries;
 
-	if (open_clipboard(&s)) {
+	switch (open_clipboard(&s)) {
+	case 0:
+		break;
+	case 1:
+		return paste_via_windows();
+	default:
 		return EXIT_ERROR;
 	}
 
@@ -590,7 +668,14 @@ static int do_copy(void)
 	}
 	*(uint16_t __far *)lin_ptr(utf + units++ * 2) = 0;
 
-	if (open_clipboard(&s)) {
+	switch (open_clipboard(&s)) {
+	case 0:
+		break;
+	case 1:
+		status = copy_via_windows(block, len);
+		dos_free(block);
+		return status;
+	default:
 		dos_free(block);
 		return EXIT_ERROR;
 	}

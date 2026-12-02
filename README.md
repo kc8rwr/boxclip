@@ -1,20 +1,22 @@
 # VBCLIP: VirtualBox shared clipboard for DOS and Windows 3.1 guests
 
-**Copy and paste text between an MS-DOS virtual machine and the VirtualBox
-host** -- in both directions, from plain DOS or a DOS box under Windows 3.1 /
-Windows for Workgroups 3.11.  VirtualBox has no Guest Additions for DOS;
-VBCLIP fills the clipboard part of that gap with one small `.EXE`: no Guest
-Additions, network, drivers or TSR needed.
+**Copy and paste text between a DOS or Windows 3.1 virtual machine and the
+VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
+for DOS or Windows 3.x; VBCLIP fills the clipboard part of that gap.  No
+Guest Additions, network or TSR needed.
 
-* Copy DOS command output or text files to the host clipboard: `dir | VBCLIP`
-* Paste the host clipboard into DOS: `VBCLIP /P > FILE.TXT`
-* Converts Unicode to and from DOS code pages (437, 850, 852, 866, ...)
+* **VBCLIP.EXE** for MS-DOS: `dir | VBCLIP` copies to the host clipboard,
+  `VBCLIP /P > FILE.TXT` pastes from it
+* **VBCLIPW.EXE** for Windows 3.1 / Windows for Workgroups 3.11: shares the
+  clipboard automatically -- copy in Windows, paste on the host, and back
+* Converts Unicode to and from DOS and Windows code pages (437, 850, 1252, ...)
 * Handles big pastes (megabytes) through XMS in plain DOS
 * Open source (GPL), built with Open Watcom
 
-Tested with MS-DOS 6 and a WfW 3.11 DOS box on a VirtualBox 7.2 Linux host.
-It should also work with FreeDOS, PC DOS, DR-DOS and Windows/macOS hosts,
-but those are untested so far -- reports welcome.
+VBCLIP is tested with MS-DOS 6 and a Windows for Workgroups 3.11 DOS box
+on a VirtualBox 7.2 Linux host; VBCLIPW is new and still being tested.  It
+should also work with FreeDOS, PC DOS, DR-DOS, Windows 3.1 and Windows/macOS
+hosts, but those are untested so far -- reports welcome.
 
 ## Usage
 
@@ -52,6 +54,32 @@ is copied on the host).  Paste on the host first, then press a key in DOS.
 `VBCLIP /P` writes the text to standard output.  Redirect it to a file for
 anything long: DOS draws text on screen one character at a time, so
 scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
+
+## Windows 3.x: VBCLIPW
+
+`VBCLIPW.EXE` keeps the Windows clipboard and the host clipboard in sync,
+the way Guest Additions do on newer Windows:
+
+* Copy text in any Windows program, paste it on the host.
+* Copy on the host, paste in any Windows program.  The text is fetched from
+  the host only when a program actually pastes.
+
+Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It has
+no window; `VBCLIPW /U` unloads it.  If Windows uses a code page other than
+1252 (Western European), set it in `WIN.INI`:
+
+```
+[VBCLIP]
+CodePage=1250
+```
+
+Supported: 1250-1257.
+
+VirtualBox allows one clipboard program per VM, so while VBCLIPW runs it
+holds the connection.  VBCLIP in a DOS box notices and works on the Windows
+clipboard instead, and VBCLIPW carries the text to and from the host -- the
+same commands keep working.  If VBCLIP is using the connection when VBCLIPW
+starts, VBCLIPW keeps retrying every few seconds.
 
 ## Requirements
 
@@ -95,16 +123,19 @@ host writing to the wrong memory.
   open until the VM restarts.  VBCLIP catches Ctrl-C and Ctrl-Break to avoid
   this.
 * Text only; images and files are not supported yet.
-* Under Windows 3.x it works from a DOS box with explicit copy/paste
-  commands.  A native Windows 3.x agent that keeps the Windows and host
-  clipboards in sync automatically is planned.
+* VBCLIPW needs Windows 3.1 or later in 386 enhanced mode (standard mode
+  should work but is untested).
+* In a DOS box while VBCLIPW runs, pastes go through the Windows clipboard,
+  so they're limited to conventional memory (no XMS route there).
 
 ## Building
 
 Built with Open Watcom 2.0 (1.9 should also work):
 
 ```
-wmake
+wmake                 # both programs
+wmake vbclip.exe      # just the DOS tool
+wmake vbclipw.exe     # just the Windows agent
 ```
 
 `tools/gencp.py` regenerates `src/cptab.c` from Python's code page tables.
@@ -122,14 +153,19 @@ the official Guest Additions use.
 | File | What it is |
 | --- | --- |
 | `src/vmmdev.h` | VMMDev / HGCM wire structures and constants |
-| `src/vbox.c`   | Transport: find the PCI device, lock request slots, submit calls (sync and async) |
+| `src/vbox.c`   | Transport: VMMDev requests and HGCM calls (sync and async), shared by both programs |
+| `src/plat_dos.c` | DOS: find the device through the PCI BIOS, lock the request area with VDS |
+| `src/plat_w16.c` | Windows: the same through DPMI, request area from GlobalDosAlloc, page-locked buffers |
 | `src/shcl.c`   | Shared Clipboard protocol: features, peek/get, read/write, cancel |
-| `src/xlat.c`   | DOS memory blocks and code page conversion |
+| `src/xlat.c`   | Code page conversion |
+| `src/dosmem.c` | DOS memory blocks addressed by linear address |
+| `src/winclip.c` | The Windows clipboard from a DOS box (INT 2Fh/17xxh) |
 | `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |
-| `src/vbclip.c` | The command-line tool |
+| `src/vbclip.c` | VBCLIP, the DOS command-line tool |
+| `src/vbclipw.c` | VBCLIPW, the Windows 3.x clipboard agent |
 
-The transport and protocol layers barely depend on DOS, so a Windows 3.x
-clipboard agent can reuse them.
+Both programs share the transport and protocol code; only the platform
+layer differs.
 
 ## Author
 

@@ -1,4 +1,5 @@
 *.obj
+*.wob
 *.err
 *.exe
 vbclip*.zip

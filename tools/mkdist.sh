@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds vbclipNN.zip: VBCLIP.EXE, DOS docs (CR LF) and the source in SRC/.
+# Builds vbclipNN.zip: VBCLIP.EXE, VBCLIPW.EXE, DOS docs (CR LF) and the
+# source in SRC/.
 # Run from the top of the repository after "wmake".
 #
 # Copyright (C) 2026 Leif Burrow
@@ -13,10 +14,11 @@ out="$PWD/$name.zip"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-[ -f vbclip.exe ] || { echo "build vbclip.exe first (wmake)" >&2; exit 1; }
+[ -f vbclip.exe ] && [ -f vbclipw.exe ] || { echo "build first (wmake)" >&2; exit 1; }
 
 mkdir -p "$tmp/SRC"
 cp vbclip.exe "$tmp/VBCLIP.EXE"
+cp vbclipw.exe "$tmp/VBCLIPW.EXE"
 for f in doc/VBCLIP.TXT doc/FILE_ID.DIZ COPYING; do
 	base=$(basename "$f")
 	case "$base" in COPYING) base=COPYING.TXT ;; esac

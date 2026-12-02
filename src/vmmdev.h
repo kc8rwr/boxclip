@@ -54,6 +54,7 @@
 #define VERR_RESOURCE_BUSY          (-138L)
 #define VERR_DEV_IO_ERROR           (-250L)
 #define VERR_NO_DATA                (-304L)
+#define VERR_INVALID_CLIENT_ID      (-22417L)
 #define VERR_HGCM_SERVICE_NOT_FOUND (-2900L)
 #define VERR_SHCLPB_NO_DATA         (-7153L)
 

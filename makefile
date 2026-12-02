@@ -21,7 +21,7 @@ DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
 # VBCLIPW.EXE: Windows 3.x clipboard agent.
 WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
-DOSOBJS = vbclip.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj cptab.obj
+DOSOBJS = vbclip.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
 WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob cptab.wob
 
 .EXTENSIONS:
