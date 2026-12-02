@@ -30,7 +30,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "0.2"
+#define VBCLIP_VERSION "0.3"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -144,6 +144,40 @@ static int do_paste(void)
 
 	if (open_clipboard(&s)) {
 		return EXIT_ERROR;
+	}
+
+	/* On connect the host (re)starts its clipboard backend and asks the host
+	 * desktop what's on the clipboard; reads before that's done get
+	 * VERR_TRY_AGAIN.  When it has the answer it sends us FORMATS_REPORT, so
+	 * wait for that first -- it also tells us whether there's text at all. */
+	{
+		uint32_t start = bios_ticks(), msg = 0, arg = 0, formats = 0;
+		int have_report = 0;
+
+		if (shcl_wait_start(&s) >= 0) {
+			while (!shcl_wait_done(&s) && bios_ticks() - start < 18) {
+				vbox_idle();
+			}
+			if (!shcl_wait_done(&s)) {
+				shcl_wait_cancel(&s);
+				while (!shcl_wait_done(&s)) {
+					vbox_idle();
+				}
+			}
+			if (shcl_wait_result(&s, &msg, &arg) >= 0 && msg == SHCL_MSG_FORMATS_REPORT) {
+				if (s.legacy) {
+					formats = arg;
+					have_report = 1;
+				} else if (shcl_get_formats(&s, &formats) >= 0) {
+					have_report = 1;
+				}
+			}
+		}
+		if (have_report && !(formats & SHCL_FMT_UNICODETEXT)) {
+			shcl_close(&s);
+			say("VBCLIP: the host clipboard has no text\n");
+			return EXIT_NOTEXT;
+		}
 	}
 
 	for (tries = 0; tries < 3; tries++) {
