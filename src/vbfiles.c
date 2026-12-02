@@ -590,11 +590,37 @@ static uint32_t wait_formats(rx_t *x)
 }
 
 /* Agrees on a host -> guest transfer.  Returns 0 when it has started. */
+/* Leftovers from an earlier transfer on this connection (VBCLIPW stays
+ * connected): after a failure the host sends ERROR and then UNINITIALIZED,
+ * and a finished transfer is announced as UNINITIALIZED too.  A new
+ * transfer must not take them for its own answer. */
+static void drain(rx_t *x)
+{
+	uint32_t msg, cparms;
+	unsigned k;
+
+	for (k = 0; k < 32 && shcl_peek(x->s, &msg, &cparms) >= 0; k++) {
+		if (msg == SHCL_MSG_FORMATS_REPORT) {
+			uint32_t f = 0;
+
+			shcl_get_formats(x->s, &f);
+			x->formats_seen = f;
+		} else {
+			shcl_skip(x->s, msg, cparms);
+		}
+	}
+}
+
+#define TRANSFER_ID(ctx) ((uint16_t)((ctx) >> 32))
+
 static int32_t start_transfer(rx_t *x)
 {
 	uint32_t start, msg, cparms, dir, status;
 	int32_t rc, trc;
+	int have_id = 0;
+	uint16_t id = 0;
 
+	drain(x);
 	rc = shcltx_reply_status(x->s, 0, SHCL_TX_REQUESTED, 0);
 	if (rc < 0) {
 		return err_out("asking the host for its files", rc);
@@ -619,9 +645,22 @@ static int32_t start_transfer(rx_t *x)
 			}
 			continue;
 		}
-		rc = shcltx_get_status(x->s, &x->ctx, &dir, &status, &trc);
-		if (rc < 0) {
-			return err_out("reading the transfer status", rc);
+		{
+			uint64_t ctx;
+
+			rc = shcltx_get_status(x->s, &ctx, &dir, &status, &trc);
+			if (rc < 0) {
+				return err_out("reading the transfer status", rc);
+			}
+			/* The host's REQUESTED names our transfer; anything about
+			 * another one is a leftover. */
+			if (status == SHCL_TX_REQUESTED && !have_id) {
+				have_id = 1;
+				id = TRANSFER_ID(ctx);
+			} else if (!have_id || TRANSFER_ID(ctx) != id) {
+				continue;
+			}
+			x->ctx = ctx;
 		}
 		switch (status) {
 		case SHCL_TX_REQUESTED:
