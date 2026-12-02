@@ -681,7 +681,7 @@ out:
 /* ======================================================= guest -> host */
 
 #define MAX_ROOTS       32
-#define MAX_OBJS        4
+#define MAX_OBJS        16
 #define MAX_LISTS       4
 #define ROOT_NAME_MAX   40              /* UTF-8 of an 8.3 name */
 
@@ -692,6 +692,17 @@ typedef struct {
 	uint32_t size;
 	unsigned date, time;
 } root_t;
+
+/* An open file as the host sees it.  The DOS file is only opened while a
+ * chunk is read: VirtualBox's HTTP server opens the file for every request
+ * that asks about it and closes it only after a download, so handles leak;
+ * the oldest are reused when the table is full. */
+typedef struct {
+	uint32_t handle;                    /* 0 = free */
+	uint32_t pos;
+	uint32_t stamp;
+	char dos[DOS_PATH_MAX + 14];
+} obj_t;
 
 typedef struct {
 	int used;
@@ -709,7 +720,8 @@ typedef struct {
 
 	root_t roots[MAX_ROOTS];
 	unsigned nroots;
-	int objs[MAX_OBJS];                 /* DOS handles, -1 free */
+	obj_t objs[MAX_OBJS];
+	uint32_t next_handle, stamp;
 	list_t lists[MAX_LISTS];
 
 	uint32_t blk, name_lin, info_lin, path_lin, filter_lin, data_lin;
@@ -926,14 +938,53 @@ static void close_all(tx_t *t)
 	unsigned k;
 
 	for (k = 0; k < MAX_OBJS; k++) {
-		if (t->objs[k] >= 0) {
-			_dos_close(t->objs[k]);
-			t->objs[k] = -1;
-		}
+		t->objs[k].handle = 0;
 	}
 	for (k = 0; k < MAX_LISTS; k++) {
 		t->lists[k].used = 0;
 	}
+}
+
+/* INT 21h AH=42h: moves to an absolute position. */
+static int dos_seek(int fd, uint32_t pos)
+{
+	union REGS r;
+
+	r.x.ax = 0x4200;
+	r.x.bx = (unsigned)fd;
+	r.x.cx = (unsigned)(pos >> 16);
+	r.x.dx = (unsigned)(pos & 0xFFFF);
+	intdos(&r, &r);
+	return r.x.cflag ? -1 : 0;
+}
+
+static obj_t *find_obj(tx_t *t, uint64_t h)
+{
+	unsigned k;
+
+	for (k = 0; h && k < MAX_OBJS; k++) {
+		if (t->objs[k].handle == (uint32_t)h) {
+			return &t->objs[k];
+		}
+	}
+	return 0;
+}
+
+/* A free slot, or the least recently used one. */
+static obj_t *new_obj(tx_t *t)
+{
+	obj_t *o = &t->objs[0];
+	unsigned k;
+
+	for (k = 0; k < MAX_OBJS; k++) {
+		if (!t->objs[k].handle) {
+			return &t->objs[k];
+		}
+		if (t->objs[k].stamp < o->stamp) {
+			o = &t->objs[k];
+		}
+	}
+	return o;
 }
 
 /* Next entry of a folder listing (skipping . and ..); 0 when none left. */
@@ -1173,23 +1224,19 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		}
 		t->path[PATH_MAX_UTF8 - 1] = '\0';
 		rc = map_path(t, dos);
-		for (k = 0; k < MAX_OBJS && t->objs[k] >= 0; k++) {
-		}
-		if (rc >= 0 && k == MAX_OBJS) {
-			rc = VERR_RESOURCE_BUSY;
-		}
 		if (rc >= 0) {
-			int fd;
+			struct find_t f;
 
-			if (_dos_open(dos, O_RDONLY, &fd) != 0) {
+			if (_dos_findfirst(dos, _A_NORMAL | _A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH, &f) != 0) {
 				rc = VERR_FILE_NOT_FOUND;
 			} else {
-				t->objs[k] = fd;
-				h = k + 1;
-				t->files_sent++;
-				if (!t->quiet) {
-					printf("  sending %s\n", dos);
-				}
+				obj_t *o = new_obj(t);
+
+				o->handle = ++t->next_handle;
+				o->pos = 0;
+				o->stamp = ++t->stamp;
+				strcpy(o->dos, dos);
+				h = o->handle;
 			}
 		}
 		trace(t, "file open result", rc);
@@ -1206,9 +1253,22 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		if (cb > DATA_CHUNK) {
 			cb = DATA_CHUNK;
 		}
-		if (h >= 1 && h <= MAX_OBJS && t->objs[h - 1] >= 0 && cb) {
-			if (_dos_read(t->objs[h - 1], lin_ptr(t->data_lin), (unsigned)cb, &got) != 0) {
-				got = 0;
+		{
+			obj_t *o = find_obj(t, h);
+			int fd;
+
+			if (o && cb && _dos_open(o->dos, O_RDONLY, &fd) == 0) {
+				if (o->pos == 0 && !t->quiet) {
+					printf("  sending %s\n", o->dos);
+					t->files_sent++;
+				}
+				if (dos_seek(fd, o->pos) != 0 ||
+				    _dos_read(fd, lin_ptr(t->data_lin), (unsigned)cb, &got) != 0) {
+					got = 0;
+				}
+				_dos_close(fd);
+				o->pos += got;
+				o->stamp = ++t->stamp;
 			}
 		}
 		t->bytes_sent += got;
@@ -1221,9 +1281,10 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 
 	case SHCL_MSG_OBJ_CLOSE:
 		if (shcltx_get_handle_req(&t->s, msg, &ctx, &h) >= 0) {
-			if (h >= 1 && h <= MAX_OBJS && t->objs[h - 1] >= 0) {
-				_dos_close(t->objs[h - 1]);
-				t->objs[h - 1] = -1;
+			obj_t *o = find_obj(t, h);
+
+			if (o) {
+				o->handle = 0;
 			}
 			shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_OBJ_CLOSE, 0, h);
 		}
@@ -1263,9 +1324,6 @@ int files_send(const vbfiles_opts_t *o, int argc, char **argv)
 	t.quiet = o->quiet;
 	t.verbose = o->verbose;
 	t.brk = o->brk;
-	for (k = 0; k < MAX_OBJS; k++) {
-		t.objs[k] = -1;
-	}
 	for (i = 0; i < argc; i++) {
 		if (add_roots(&t, argv[i]) < 0) {
 			return FILES_ERROR;
