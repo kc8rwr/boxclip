@@ -43,12 +43,16 @@ FILES FROM THE HOST (EXPERIMENTAL)
 Copy files or folders in the host's file manager, then run VBCLIP /F:
 they are saved into the current directory, folders included.  Long names
 get DOS 8.3 names (LONGFI~1.TXT).  VBCLIP /F /L only lists them.
-VirtualBox on Linux hosts sends one copied item at a time: copy a single
-file, or a folder holding several.
+VirtualBox 7.2 on Linux hosts sends one copied item at a time (its manual
+says "one file per transfer"): copy a single file, or a folder holding
+several.  Later VirtualBox versions should lift this.
 
 VBCLIP /F FILE1 *.TXT DIR goes the other way: it offers the files on the
 host clipboard.  Paste them in the host's file manager, then press a key.
-On a Linux host the file manager needs gvfs with HTTP support for this.
+On a Linux host the file manager must fetch http:// links: Dolphin does,
+and Thunar, Nautilus, Nemo and Caja do through gvfs.  With gvfs each paste
+stalls about 30 seconds (a VirtualBox bug, github.com/VirtualBox/virtualbox
+issue 1026); Dolphin has no stall.
 
 Needs VirtualBox 7.1 or later with clipboard file transfers turned on
 (off by default).  With the VM powered off:

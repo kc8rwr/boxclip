@@ -79,10 +79,24 @@ The other way, `VBCLIP /F FILE1 FILE2 *.TXT DIR` offers DOS files and
 folders on the host clipboard; paste them in the host's file manager, then
 press a key in DOS.  On a Linux host VirtualBox hands them to the file
 manager as links to a small web server of its own, so the file manager
-needs gvfs with HTTP support to paste them.
+must be able to fetch http:// links: Dolphin does (through KIO); Thunar,
+Nautilus, Nemo and Caja do through gvfs with HTTP support.
 
-VirtualBox 7.2 on Linux hosts sends only one copied item to the guest:
-copy a single file, or put several in a folder and copy the folder.
+**Linux host limitations (VirtualBox's, not VBCLIP's):**
+
+* VirtualBox 7.2 sends only one copied item from the host to the guest; its
+  manual documents Linux clipboard file transfers as "one file per
+  transfer".  Copy a single file, or put several in a folder and copy the
+  folder.  VirtualBox's development code already handles several items, so
+  this should start working with a later VirtualBox release, with no change
+  to VBCLIP.
+* Pasting DOS files into a gvfs file manager (Thunar, Nautilus, Nemo, Caja)
+  stalls for about 30 seconds per paste with the progress bar at zero, then
+  finishes all at once.  VirtualBox's transfer web server handles one
+  connection at a time and gvfs leaves one idle; the data itself arrives in
+  a fraction of a second.  Dolphin, or `curl -O` on the link from
+  `xclip -o -selection clipboard -t text/uri-list`, has no stall.  Reported
+  as [VirtualBox issue #1026](https://github.com/VirtualBox/virtualbox/issues/1026).
 
 This uses VirtualBox's shared clipboard file transfers (VirtualBox 7.1 or
 later).  They are off by default; turn them on with the VM powered off:
