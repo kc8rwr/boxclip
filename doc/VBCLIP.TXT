@@ -8,6 +8,22 @@ Guest Additions for DOS or Windows 3.x; VBCLIP does the clipboard part.
   VBCLIP.EXE    DOS command-line tool
   VBPASTE.EXE   DOS TSR: press Ctrl+Alt+V to type the host clipboard
   VBCLIPW.EXE   Windows 3.x agent: shares the clipboard automatically
+  INSTALL.EXE   sets it all up
+
+
+INSTALLING
+
+Run INSTALL from plain DOS (not from Windows).  It asks for a folder
+(default C:\VBCLIP), copies the files there, and then asks whether to add
+the folder to the PATH in AUTOEXEC.BAT, load VBPASTE from AUTOEXEC.BAT,
+and start VBCLIPW with Windows (load= in WIN.INI).  Originals are kept as
+AUTOEXEC.VBK and WIN.VBK; running it again updates rather than adds.
+
+  INSTALL /Y            every default, no questions
+  INSTALL /D:C:\DIR     install into C:\DIR
+  INSTALL /U            uninstall (run the copy in the install folder)
+
+Restart afterwards.
 
 
 USAGE

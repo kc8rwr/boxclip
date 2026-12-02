@@ -35,13 +35,20 @@ WINOBJS = translit.wob vbclipw.wob vbfiles.wob shcltx.wob shcl.wob vbox.wob plat
 
 .c: src
 
-all: vbclip.exe vbclipw.exe vbpaste.exe .SYMBOLIC
+all: vbclip.exe vbclipw.exe vbpaste.exe install.exe .SYMBOLIC
 
 vbclip.exe: $(DOSOBJS)
 	$(LD) op quiet system dos name $@ file { $(DOSOBJS) }
 
 vbpaste.obj: src/vbpaste.c src/pastetsr.h src/vbox.h src/vmmdev.h
 	$(CC) $(DOSFLAGS) -fo=$@ src/vbpaste.c
+
+# Large model: WIN.INI and AUTOEXEC.BAT are edited in far memory.
+install.obj: src/install.c
+	$(CC) -bt=dos -fpi87 -ml -3 -os -s -zq -wx -we -i=$(%WATCOM)/h -fo=$@ src/install.c
+
+install.exe: install.obj
+	$(LD) op quiet system dos op stack=8k name $@ file install.obj
 
 vbpaste.exe: vbpaste.lnk $(PASTEOBJS)
 	$(LD) op quiet @vbpaste.lnk name $@ file { $(PASTEOBJS) }

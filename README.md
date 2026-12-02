@@ -3,7 +3,7 @@
 **Copy and paste text, formatted text and pictures between a DOS or
 Windows 3.1 virtual machine and the VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
 for DOS or Windows 3.x; VBCLIP fills the clipboard part of that gap.  No
-Guest Additions, network or TSR needed.
+Guest Additions or network needed.
 
 * **VBCLIP.EXE** for MS-DOS: `dir | VBCLIP` copies to the host clipboard,
   `VBCLIP /P > FILE.TXT` pastes from it, `VBCLIP /F` copies files both ways
@@ -25,6 +25,34 @@ Paintbrush, Write and Internet Explorer to and from GIMP and Firefox,
 VBPASTE with EDIT.  It should also work with FreeDOS, PC DOS,
 DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
 -- reports welcome.
+
+## Installing
+
+Unzip the release anywhere in the VM (a floppy image or ISO is the easiest
+way to get it in), then run `INSTALL` from plain DOS -- not from Windows:
+
+```
+A:\>INSTALL
+```
+
+It asks where to install (default `C:\VBCLIP`) and then, one question at a
+time, whether to
+
+* add that folder to the `PATH` in `AUTOEXEC.BAT`, so `VBCLIP` works from
+  any folder,
+* load VBPASTE from `AUTOEXEC.BAT`, and
+* start VBCLIPW with Windows (`load=` in `WIN.INI`).
+
+Lines go in before the line that starts Windows, an earlier install's
+lines are updated instead of duplicated (keeping VBPASTE's switches), and
+the first time a file is changed the original is kept as `AUTOEXEC.VBK` /
+`WIN.VBK`.  `INSTALL /Y` takes every default without asking, `INSTALL
+/D:C:\TOOLS\VBCLIP` picks the folder, and `INSTALL /U` -- run from the
+install folder -- takes it all out again.  Restart afterwards.
+
+Installing by hand is just as easy: copy the `.EXE` files somewhere, add
+`VBPASTE` to `AUTOEXEC.BAT` and `VBCLIPW.EXE` to `load=` in `WIN.INI` if you
+want them.
 
 ## Usage
 
@@ -404,6 +432,7 @@ the official Guest Additions use.
 | `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |
 | `src/vbclip.c` | VBCLIP, the DOS command-line tool |
 | `src/vbclipw.c` | VBCLIPW, the Windows 3.x clipboard agent |
+| `src/install.c` | INSTALL.EXE: copies the files, edits AUTOEXEC.BAT and WIN.INI |
 | `src/vbpaste.c` | VBPASTE installer and unloader |
 | `src/pastetsr.c` | VBPASTE's resident part (hotkey, host read, keyboard buffer) |
 | `src/tsrstub.asm` | VBPASTE's interrupt entry stubs |
