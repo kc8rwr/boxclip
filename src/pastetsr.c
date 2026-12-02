@@ -41,6 +41,8 @@ static uint8_t inb(uint16_t port);
 static void outb(uint16_t port, uint8_t v);
 #pragma aux outb = "out dx, al" __parm [dx] [al] __modify []
 
+/* 32-bit OUT to the request port; adapted from vbox_send_request in
+ * Javier S. Pedro's VBADOS (GPL-2.0-or-later). */
 static void out_request(uint16_t port, uint16_t hi, uint16_t lo);
 #pragma aux out_request = \
 	"push eax" \

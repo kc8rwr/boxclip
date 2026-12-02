@@ -8,7 +8,8 @@
 #include "vbox.h"
 
 /* 32-bit OUT to the request port.  Splits the address over BX:AX because
- * this is 16-bit code; EAX is preserved. */
+ * this is 16-bit code; EAX is preserved.  Adapted from vbox_send_request in
+ * Javier S. Pedro's VBADOS (GPL-2.0-or-later). */
 static void out_request(uint16_t port, uint16_t hi, uint16_t lo);
 #pragma aux out_request = \
 	"push eax" \

@@ -411,7 +411,8 @@ the official Guest Additions use.
 The programs share the transport and protocol code; only the platform
 layer differs.  VBPASTE's resident part is compiled into its own segments
 and linked first (`vbpaste.lnk`), with no C runtime calls, so the installer
-can give everything else back to DOS -- the same technique VBADOS uses.  Its
+can give everything else back to DOS -- the same technique, and build
+setup, as VBADOS.  Its
 interrupt entry points (`src/tsrstub.asm`) take DS from CS rather than from
 a load-time fixup, so the installer can copy the resident part into upper
 memory.
@@ -427,7 +428,10 @@ tested VBCLIP.  The code was written with Claude, Anthropic's AI assistant.
   (VBMOUSE, VBSF): the way VBCLIP reaches VirtualBox from DOS -- finding the
   VMMDev on the PCI bus, locking request buffers through VDS and sending
   their physical address to the device, then making HGCM calls with
-  linear-address buffers -- follows VBADOS's approach.  Thanks, Javier.
+  linear-address buffers -- follows VBADOS's approach.  The 32-bit
+  request-port write (`out_request`) and VBPASTE's resident-part build
+  setup (its `RES_` segment compiler flags and the segment order in
+  `vbpaste.lnk`) are adapted from VBADOS.  Thanks, Javier.
 * **[VirtualBox](https://www.virtualbox.org/) source code** (Oracle): the
   Shared Clipboard protocol (`VBoxClipboardSvc.h`, the host service and the
   X11 backend), VMMDev request layouts (`VMMDev.h`) and status codes.
@@ -443,5 +447,4 @@ tested VBCLIP.  The code was written with Claude, Anthropic's AI assistant.
 
 ## License
 
-GPL-2.0-or-later (see `COPYING`), the same as VBADOS, so code can move
-between the two projects.
+GPL-2.0-or-later (see `COPYING`).

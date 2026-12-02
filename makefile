@@ -19,6 +19,8 @@ COMMON  = -ms -3 -os -s -zq -wx -we -i=src
 DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
 
 # VBPASTE.EXE's resident part: its own segments, no runtime calls, ss != ds.
+# Resident-part flags (own RES_ segments, ss != ds, no stack checks) as in
+# Javier S. Pedro's VBADOS makefile.
 TSRFLAGS = $(DOSFLAGS) -zu -s -g=RES_GROUP -nd=RES -nt=RES_TEXT -nc=RES_CODE
 
 # VBCLIPW.EXE: Windows 3.x clipboard agent.

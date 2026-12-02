@@ -2,6 +2,7 @@ system dos
 option map=vbpaste.map
 # Resident code and data first (see pastetsr.c), then everything that is
 # given back to DOS when VBPASTE goes resident.  RES_END marks the end.
+# Segment order adapted from vbmouse.lnk in Javier S. Pedro's VBADOS.
 order clname RES_CODE
       clname FAR_DATA segment RESCONST segment RESCONST2 segment RES_DATA segment RESRES_END
       clname CODE segment BEGTEXT segment _TEXT

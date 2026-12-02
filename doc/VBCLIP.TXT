@@ -218,6 +218,8 @@ CREDITS
 
 - VBCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,
   VBSF) does: https://git.javispedro.com/cgit/vbados.git/about/
+  Its 32-bit request-port write and VBPASTE's resident-part build setup
+  are adapted from VBADOS.  Thanks, Javier.
 - Protocol details from the VirtualBox source code (Oracle).
 - Code page tables from the Unicode Consortium mappings (via Python).
 - References: XMS and VDS specifications, Ralf Brown's Interrupt List.
