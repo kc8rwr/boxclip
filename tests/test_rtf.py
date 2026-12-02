@@ -390,6 +390,16 @@ if len(imgs) == 5:
 check("text around pictures", "Text before" in phs and "middle" in phs and "after" in phs and "0102" not in
       re.sub(r'data:[^"]+', "", phs))
 
+# A list bullet from an unknown symbol font, and LibreOffice-proof spacing.
+sb_rtf, err = to_html((r"{\rtf1\ansi{\fonttbl{\f0\froman Times New Roman;}{\f1\fdecor Fancy Symbols;}}"
+                       r"\pard\fi-360\li360{\f1 !}\tab one\par\pard\fi-360\li360{\f1 !}\tab two {\f1 !}\par}").encode())
+sbs = (sb_rtf or b"").decode()
+check("symbol-font bullets", sbs.count("•") == 2 and "</span>!</p>" in sbs, sbs)
+check("explicit paragraph spacing", "margin-top:0pt;margin-bottom:0pt;" in sbs and "line-height:100%" in sbs, sbs)
+sodt = lo_convert(sb_rtf or b"", "html", "odt", "HTML (StarWriter)")
+sxml = zipfile.ZipFile(io.BytesIO(sodt)).read("content.xml").decode() if sodt else ""
+check("LibreOffice: no paragraph gaps", 'fo:margin-bottom="0in"' in sxml and 'fo:line-height="100%"' in sxml, sxml[-1500:])
+
 # Our own RTF back to HTML keeps the formatting.
 back, err = to_html(rtf)
 check("round trip runs", back is not None, err)

@@ -2263,7 +2263,7 @@ typedef struct {
 	uint8_t in_fonttbl, in_colortbl, in_fldinst;
 	uint8_t in_object;      /* in an OLE \\object: only its \\result shows */
 	uint8_t size;           /* half points */
-	uint8_t sym;            /* 1 Symbol, 2 Wingdings-like font */
+	uint8_t sym;            /* 1 Symbol, 2 Wingdings-like, 3 other symbol font */
 	uint8_t intbl;          /* paragraph is in a table */
 	int8_t align;
 	int16_t font;
@@ -2302,6 +2302,7 @@ static int h_para;                      /* <p> is open */
 static int h_open_b, h_open_i, h_open_u, h_open_s, h_open_v, h_open_span, h_open_a;
 static char h_span[200];                /* style of the open span */
 static int h_last_space;
+static int h_para_text;                 /* text written in the open paragraph */
 static int skip_bytes;                  /* still to skip after \u */
 static uint32_t pending_high;           /* high surrogate from \u */
 static int t_open, tr_open, td_open;    /* table elements open */
@@ -2436,13 +2437,26 @@ static void open_para(void)
 	table_containers();
 	sb_p = style;
 	sb_left = sizeof(style);
-	sb_add("margin:0;");
-	if (r.sb > 0) sb_twips("margin-top:", r.sb);
-	if (r.sa > 0) sb_twips("margin-bottom:", r.sa);
+	/* Explicit units and line height: LibreOffice ignores a unitless
+	 * "margin:0" and would add its own paragraph spacing. */
+	if (r.sb > 0) {
+		sb_twips("margin-top:", r.sb);
+	} else {
+		sb_add("margin-top:0pt;");
+	}
+	if (r.sa > 0) {
+		sb_twips("margin-bottom:", r.sa);
+	} else {
+		sb_add("margin-bottom:0pt;");
+	}
 	if (r.li > 0) sb_twips("margin-left:", r.li);
 	if (r.ri > 0) sb_twips("margin-right:", r.ri);
 	if (r.fi) sb_twips("text-indent:", r.fi);
-	if (r.sl) sb_twips("line-height:", r.sl < 0 ? -r.sl : r.sl);
+	if (r.sl) {
+		sb_twips("line-height:", r.sl < 0 ? -r.sl : r.sl);
+	} else {
+		sb_add("line-height:100%;");
+	}
 	if (r.align == 1) sb_add("text-align:center;");
 	if (r.align == 2) sb_add("text-align:right;");
 	if (r.align == 3) sb_add("text-align:justify;");
@@ -2451,6 +2465,7 @@ static void open_para(void)
 	puts_(style);
 	puts_("\">");
 	h_para = 1;
+	h_para_text = 0;
 	h_last_space = 1;                   /* a leading space must be kept */
 }
 
@@ -2605,9 +2620,10 @@ static void out_char(uint32_t u)
 						                                   generic == F_SANS ? 2 : 1);
 					}
 				}
-				font_sym[cur_fontdef] = (uint8_t)(ci_contains(nm, "symbol") ? 1 :
+				font_sym[cur_fontdef] = (uint8_t)(ci_equal(nm, "symbol") ? 1 :
 				    (ci_contains(nm, "wingdings") || ci_contains(nm, "webdings") ||
-				     ci_contains(nm, "dingbats") || fname_charset2) ? 2 : 0);
+				     ci_contains(nm, "dingbats") || fname_charset2) ? 2 :
+				    ci_contains(nm, "symbol") ? 3 : 0);
 			}
 			fname_n = 0;
 		} else if (cur_fontdef >= 0 && cur_fontdef < MAX_FONTS && fname_n < FONT_NAME - 1 &&
@@ -2646,6 +2662,7 @@ static void out_char(uint32_t u)
 		put_utf8(u);
 	}
 	h_last_space = 0;
+	h_para_text = 1;
 }
 
 static void uni_char(uint32_t u)
@@ -2672,10 +2689,15 @@ static void byte_char(uint8_t b)
 		skip_bytes--;
 		return;
 	}
-	/* Bullets are often a Symbol (0xB7) or Wingdings character; other
-	 * symbol-font characters have no sensible Unicode match here. */
+	/* Bullets are often a Symbol (0xB7) or Wingdings character.  Other
+	 * symbol-font characters have no sensible Unicode match here, except
+	 * one opening a paragraph, which is a list bullet. */
 	if (r.sym && b > 0x20 && !r.in_fonttbl && !r.in_fldinst) {
-		if (r.sym == 2 || b == 0xB7) {
+		if (r.sym == 2 || (r.sym == 1 && b == 0xB7)) {
+			uni_char(0x2022);
+			return;
+		}
+		if (!h_para || !h_para_text) {
 			uni_char(0x2022);
 			return;
 		}
@@ -3462,8 +3484,8 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 			}
 			continue;
 		}
-		if (c >= 0x80) {
-			byte_char(c);
+		if (c >= 0x80 || (r.sym && c > 0x20)) {
+			byte_char(c);           /* symbol fonts: may be a bullet */
 		} else if (skip_bytes) {
 			skip_bytes--;
 		} else {
