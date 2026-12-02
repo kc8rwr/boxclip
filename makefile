@@ -76,4 +76,4 @@ boxclipw.exe: $(WINOBJS) boxclipw.res
 	$(CC) $(WINFLAGS) -fo=$@ $<
 
 clean: .SYMBOLIC
-	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe *.err *.map
+	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe install.exe *.err *.map
