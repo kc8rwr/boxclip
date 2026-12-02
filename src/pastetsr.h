@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include "vbox.h"
 
-#define TSR_MAGIC       "VBPASTE3"      /* 8 bytes; bump when the layout changes */
+#define TSR_MAGIC       "VBPASTE4"      /* 8 bytes; bump when the layout changes */
 #define TSR_POOL_SIZE   (15 + 2 * VBOX_AREA_SIZE)
 #define TSR_STACK_SIZE  768
 
@@ -55,8 +55,10 @@ typedef struct {
 	uint8_t  beep_ticks, beeps_left, beep_gap;
 	uint32_t client, needed;            /* worker scratch (ss != ds) */
 	uint16_t tail_before;               /* keyboard buffer tail before INT 09 */
-	uint8_t  flash;                     /* flash the border with beeps */
-	uint8_t  saved_border;
+	uint8_t  marker;                    /* show an on-screen marker with beeps */
+	uint8_t  marker_ticks, marker_len;
+	uint16_t marker_seg, marker_off;
+	uint16_t marker_save[5];
 
 	uint8_t  pool[TSR_POOL_SIZE];       /* request area, VDS-locked */
 	uint8_t  stack[TSR_STACK_SIZE];     /* private stack for the worker */

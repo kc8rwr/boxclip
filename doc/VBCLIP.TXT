@@ -47,8 +47,9 @@ stop a long paste.
   VBPASTE /L            stay in conventional memory
   VBPASTE /U            unload
 
-Beeps and red border flashes: 1 = no text on the host clipboard, 2 = text
-bigger than the buffer, 3 = no host clipboard.  For plain DOS; in a Windows
+Beeps, plus a red ! / !! / !!! marker at the top right of the screen:
+1 = no text on the host clipboard, 2 = text bigger than the buffer, 3 = no
+host clipboard.  For plain DOS; in a Windows
 DOS box use the window's Edit > Paste instead.  If the hotkey does nothing,
 a remote-desktop client or the host may be taking it: choose another
 with /K.

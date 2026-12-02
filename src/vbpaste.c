@@ -59,7 +59,7 @@ static void usage(void)
 		"  VBPASTE /L         Stay in conventional memory (default: load high if possible)\n"
 		"  VBPASTE /U         Unload\n"
 		"\n"
-		"Press the hotkey again while pasting to stop.  Beeps and red border flashes:\n"
+		"Press the hotkey again while pasting to stop.  Beeps and a red ! marker:\n"
 		"1 = nothing to paste (or a Windows DOS box: use the window's Edit > Paste\n"
 		"there), 2 = text too big for the buffer, 3 = no host clipboard.\n",
 		stderr);
@@ -437,7 +437,7 @@ int main(int argc, char **argv)
 		}
 		_fmemcpy(tsr.cp, cp, sizeof(tsr.cp));
 		tsr.rate = (uint8_t)rate;
-		tsr.flash = 1;
+		tsr.marker = 1;
 		tsr.psp = new_psp;
 		tsr.feed_pos = tsr.feed_len = 0;
 		tsr.pending = 0;

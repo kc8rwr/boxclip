@@ -76,11 +76,12 @@ VBPASTE /L            stay in conventional memory
 VBPASTE /U            unload
 ```
 
-When nothing is typed, VBPASTE beeps and flashes the screen border red:
-once = the host clipboard has no text, twice = the text is bigger than the
-buffer (`/B` makes it larger), three times = no host clipboard.  The flash
-is there for setups where the PC speaker can't be heard, such as a VM viewed
-through a remote desktop.
+When nothing is typed, VBPASTE beeps and shows a red marker in the top
+right corner of the screen for a couple of seconds: `!` (one beep) = the
+host clipboard has no text, `!!` = the text is bigger than the buffer (`/B`
+makes it larger), `!!!` = no host clipboard.  The marker is there for setups
+where the PC speaker can't be heard, such as a VM viewed through a remote
+desktop.  It appears in text mode only.
 
 If the hotkey does nothing at all, something between your keyboard and the
 VM may be taking it -- a browser, a remote-desktop client or the host's

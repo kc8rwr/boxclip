@@ -97,29 +97,66 @@ static uint8_t win_enh_check(void);
 
 /* --- beeps ---------------------------------------------------------------- */
 
-/* VGA overscan (border) colour through the attribute controller.  Reading
- * port 3DAh resets its index/data flip-flop; bit 5 of the index keeps the
- * display enabled. */
-static void border(int on)
+/* A visible signal to go with the beeps, for setups where the speaker
+ * can't be heard (and VirtualBox doesn't show the VGA border): " ! ", " !! "
+ * or " !!! " in white on red at the top right of a text screen for about
+ * two seconds.  Text modes only; afterwards the original characters are
+ * put back unless the program has redrawn them meanwhile. */
+#define MARKER_ATTR 0x4F00
+#define MARKER_TICKS 36
+
+static void marker_hide(void)
 {
-	if (!tsr.flash) {
+	uint16_t __far *cell = (uint16_t __far *)MK_FP(tsr.marker_seg, tsr.marker_off);
+	uint8_t i;
+
+	for (i = 0; i < tsr.marker_len; i++) {
+		uint16_t mine = MARKER_ATTR | (uint8_t)((i == 0 || i == tsr.marker_len - 1) ? ' ' : '!');
+
+		if (cell[i] == mine) {
+			cell[i] = tsr.marker_save[i];
+		}
+	}
+	tsr.marker_ticks = 0;
+	tsr.marker_len = 0;
+}
+
+static void marker_show(uint8_t count)
+{
+	uint8_t mode = BDA8(0x49);
+	uint16_t cols = BDA16(0x4A);
+	uint16_t __far *cell;
+	uint8_t i;
+
+	if (!tsr.marker) {
 		return;
 	}
-	(void)inb(0x3DA);
-	outb(0x3C0, 0x31);
-	if (on) {
-		tsr.saved_border = inb(0x3C1);
-		(void)inb(0x3DA);
-		outb(0x3C0, 0x31);
-		outb(0x3C0, 0x04);                      /* red */
-	} else {
-		outb(0x3C0, tsr.saved_border);
+	if (tsr.marker_ticks) {
+		marker_hide();
+	}
+	if ((mode > 3 && mode != 7) || cols < 10 || cols > 132) {
+		return;                                 /* graphics mode: leave it */
+	}
+	tsr.marker_len = (uint8_t)(count + 2);
+	tsr.marker_seg = mode == 7 ? 0xB000 : 0xB800;
+	tsr.marker_off = BDA16(0x4E) + (cols - tsr.marker_len) * 2;
+	cell = (uint16_t __far *)MK_FP(tsr.marker_seg, tsr.marker_off);
+	for (i = 0; i < tsr.marker_len; i++) {
+		tsr.marker_save[i] = cell[i];
+		cell[i] = MARKER_ATTR | (uint8_t)((i == 0 || i == tsr.marker_len - 1) ? ' ' : '!');
+	}
+	tsr.marker_ticks = MARKER_TICKS;
+}
+
+static void marker_tick(void)
+{
+	if (tsr.marker_ticks && --tsr.marker_ticks == 0) {
+		marker_hide();
 	}
 }
 
 static void speaker(int on)
 {
-	border(on);
 	if (on) {
 		outb(0x43, 0xB6);                       /* PIT ch2, square wave */
 		outb(0x42, (uint8_t)(1356 & 0xFF));     /* ~880 Hz */
@@ -132,6 +169,7 @@ static void speaker(int on)
 
 static void beep(uint8_t count)
 {
+	marker_show(count);
 	tsr.beeps_left = count;
 	tsr.beep_gap = 0;
 	tsr.beep_ticks = 3;
@@ -435,6 +473,7 @@ void tsr_tick(void)
 	sti();
 
 	beep_tick();
+	marker_tick();
 	if (tsr.pending) {
 		tsr.pending = 0;
 		call_on_stack(fetch, get_ds(),
