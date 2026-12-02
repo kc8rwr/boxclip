@@ -67,6 +67,12 @@ KNOWN LIMITS
 - Text only; images and files are not supported yet.
 
 
+AUTHOR
+
+Leif Burrow (kc8rwr) designed, directed and tested VBCLIP.  The code was
+written with Claude, Anthropic's AI assistant.
+
+
 CREDITS
 
 - VBCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,

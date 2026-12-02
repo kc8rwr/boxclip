@@ -131,6 +131,11 @@ the official Guest Additions use.
 The transport and protocol layers barely depend on DOS, so a Windows 3.x
 clipboard agent can reuse them.
 
+## Author
+
+Leif Burrow ([kc8rwr](https://github.com/kc8rwr)) designed, directed and
+tested VBCLIP.  The code was written with Claude, Anthropic's AI assistant.
+
 ## Credits and references
 
 * **Javier S. Pedro's [VBADOS](https://git.javispedro.com/cgit/vbados.git/about/)**
