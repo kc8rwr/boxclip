@@ -1,8 +1,10 @@
-VBCLIP 1.0 - DOS <-> VirtualBox host clipboard
-==============================================
+VBCLIP 1.0 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
+========================================================================
 
-Copy and paste text between MS-DOS (or a DOS box under Windows 3.x) and
-the VirtualBox host clipboard.  No Guest Additions, network or TSR needed.
+Copy and paste text between an MS-DOS virtual machine (or a DOS box under
+Windows 3.1 / WfW 3.11) and the VirtualBox host clipboard, both ways.
+VirtualBox has no Guest Additions for DOS; VBCLIP does the clipboard part
+with one small program -- no Guest Additions, network, drivers or TSR.
 
 
 USAGE
@@ -67,8 +69,12 @@ KNOWN LIMITS
 
 CREDITS
 
-VBCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,
-VBSF) does: https://git.javispedro.com/cgit/vbados.git/about/
+- VBCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,
+  VBSF) does: https://git.javispedro.com/cgit/vbados.git/about/
+- Protocol details from the VirtualBox source code (Oracle).
+- Code page tables from the Unicode Consortium mappings (via Python).
+- References: XMS and VDS specifications, Ralf Brown's Interrupt List.
+- Built with Open Watcom.
 
 
 LICENSE

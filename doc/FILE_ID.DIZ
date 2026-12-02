@@ -1,7 +1,7 @@
-VBCLIP 1.0 - DOS <-> VirtualBox clipboard
-Copy & paste text between MS-DOS or a
-Win 3.x DOS box and the VirtualBox host
-clipboard. No Guest Additions or TSR.
+VBCLIP 1.0 - VirtualBox clipboard for DOS
+Copy & paste text between an MS-DOS VM
+(or Win 3.1/WfW 3.11 DOS box) and the
+VirtualBox host. No Guest Additions/TSR.
  dir | VBCLIP     copy to host
  VBCLIP /P        paste from host
 Code page conversion, big pastes via

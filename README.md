@@ -1,7 +1,20 @@
-# VBCLIP
+# VBCLIP: VirtualBox shared clipboard for DOS and Windows 3.1 guests
 
-Copy and paste text between MS-DOS (or a DOS box under Windows 3.x) and the
-VirtualBox host clipboard.  No Guest Additions, network or TSR needed.
+**Copy and paste text between an MS-DOS virtual machine and the VirtualBox
+host** -- in both directions, from plain DOS or a DOS box under Windows 3.1 /
+Windows for Workgroups 3.11.  VirtualBox has no Guest Additions for DOS;
+VBCLIP fills the clipboard part of that gap with one small `.EXE`: no Guest
+Additions, network, drivers or TSR needed.
+
+* Copy DOS command output or text files to the host clipboard: `dir | VBCLIP`
+* Paste the host clipboard into DOS: `VBCLIP /P > FILE.TXT`
+* Converts Unicode to and from DOS code pages (437, 850, 852, 866, ...)
+* Handles big pastes (megabytes) through XMS in plain DOS
+* Open source (GPL), built with Open Watcom
+
+Tested with MS-DOS 6 and a WfW 3.11 DOS box on a VirtualBox 7.2 Linux host.
+It should also work with FreeDOS, PC DOS, DR-DOS and Windows/macOS hosts,
+but those are untested so far -- reports welcome.
 
 ## Usage
 
@@ -82,6 +95,9 @@ host writing to the wrong memory.
   open until the VM restarts.  VBCLIP catches Ctrl-C and Ctrl-Break to avoid
   this.
 * Text only; images and files are not supported yet.
+* Under Windows 3.x it works from a DOS box with explicit copy/paste
+  commands.  A native Windows 3.x agent that keeps the Windows and host
+  clipboards in sync automatically is planned.
 
 ## Building
 
@@ -115,17 +131,25 @@ the official Guest Additions use.
 The transport and protocol layers barely depend on DOS, so a Windows 3.x
 clipboard agent can reuse them.
 
-## Credits
+## Credits and references
 
-The way VBCLIP reaches VirtualBox from DOS -- finding the VMMDev on the PCI
-bus, locking request buffers through VDS and sending their physical address
-to the device, then making HGCM calls with linear-address buffers -- follows
-the approach of Javier S. Pedro's
-[VBADOS](https://git.javispedro.com/cgit/vbados.git/about/) (VBMOUSE and
-VBSF).  Thanks, Javier.
-
-Protocol details come from the VirtualBox source (VBoxClipboardSvc.h and the
-Shared Clipboard host service).
+* **Javier S. Pedro's [VBADOS](https://git.javispedro.com/cgit/vbados.git/about/)**
+  (VBMOUSE, VBSF): the way VBCLIP reaches VirtualBox from DOS -- finding the
+  VMMDev on the PCI bus, locking request buffers through VDS and sending
+  their physical address to the device, then making HGCM calls with
+  linear-address buffers -- follows VBADOS's approach.  Thanks, Javier.
+* **[VirtualBox](https://www.virtualbox.org/) source code** (Oracle): the
+  Shared Clipboard protocol (`VBoxClipboardSvc.h`, the host service and the
+  X11 backend), VMMDev request layouts (`VMMDev.h`) and status codes.
+  VBCLIP has its own definitions written from these; no VirtualBox code is
+  included.
+* **Code page tables** are generated from Python's codec tables, which come
+  from the Unicode Consortium's mapping files.
+* **DOS interfaces**: the XMS specification (HIMEM.SYS), the Virtual DMA
+  Services (VDS) specification, Microsoft's documentation of the INT 2Fh
+  Windows interfaces, and Ralf Brown's Interrupt List for detecting
+  Windows, OS/2, NTVDM and DESQview.
+* Built with **[Open Watcom](https://github.com/open-watcom/open-watcom-v2)**.
 
 ## License
 
