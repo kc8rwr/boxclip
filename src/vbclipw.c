@@ -15,6 +15,7 @@
  *
  *   VBCLIPW        start (put it in WIN.INI's load= line or StartUp)
  *   VBCLIPW /U     unload a running copy
+ *   VBCLIPW /S     show the running copy's connection status
  *
  * WIN.INI:
  *   [VBCLIP]
@@ -30,7 +31,7 @@
 
 #define APP_NAME        "VBCLIPW"
 #define APP_TITLE       "VBCLIP clipboard agent"
-#define APP_VERSION     "1.1"
+#define APP_VERSION     "1.1.1"
 #define CLASS_NAME      "VBClipAgent"
 
 #define TIMER_ID        1
@@ -55,6 +56,12 @@ static const uint16_t *g_cp;
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
 
+/* Status for VBCLIPW /S. */
+#define WM_VBCLIP_STATUS (WM_USER + 0x56)
+static unsigned  g_n_connects, g_n_drops, g_n_wait_errors;
+static const char *g_drop_why = "none yet";
+static int32_t   g_drop_rc, g_connect_rc, g_wait_rc;
+
 /* ---------------------------------------------------------------- helpers */
 
 static void pause_ms(DWORD ms)
@@ -66,11 +73,14 @@ static void pause_ms(DWORD ms)
 	}
 }
 
-static void disconnect(void)
+static void disconnect(const char *why, int32_t rc)
 {
 	if (g_connected) {
 		shcl_close(&g_s);
 		g_connected = FALSE;
+		g_n_drops++;
+		g_drop_why = why;
+		g_drop_rc = rc;
 	}
 	g_reconnect_wait = RECONNECT_TICKS;
 }
@@ -223,7 +233,7 @@ static void report_windows_clipboard(void)
 		g_offered_at = GetTickCount();
 	}
 	if (report_formats(formats) == VERR_INVALID_CLIENT_ID) {
-		disconnect();
+		disconnect("host forgot us (offering text)", VERR_INVALID_CLIENT_ID);
 	}
 }
 
@@ -296,6 +306,7 @@ static int try_connect(void)
 {
 	int32_t rc = shcl_open(&g_s);
 
+	g_connect_rc = rc;
 	if (rc < 0) {
 		if (rc == -1) {
 			MessageBox(0,
@@ -311,8 +322,10 @@ static int try_connect(void)
 		return 0;
 	}
 	g_connected = TRUE;
-	if (shcl_wait_start(&g_s) < 0) {
-		disconnect();
+	g_n_connects++;
+	rc = shcl_wait_start(&g_s);
+	if (rc < 0) {
+		disconnect("couldn't start waiting after connecting", rc);
 	}
 	return 0;
 }
@@ -352,7 +365,7 @@ static void handle_host_message(uint32_t msg, uint32_t arg)
 		break;
 
 	case SHCL_MSG_QUIT:
-		disconnect();
+		disconnect("host sent QUIT", 0);
 		break;
 
 	case SHCL_MSG_CANCELED:
@@ -389,14 +402,22 @@ static void on_timer(void)
 
 		if (rc == VERR_TRY_AGAIN) {
 			/* spurious wake-up */
-		} else if (rc < 0) {
-			disconnect();
+		} else if (rc == VERR_INVALID_CLIENT_ID) {
+			disconnect("host forgot us (waiting)", rc);
 			break;
+		} else if (rc < 0) {
+			/* Keep the connection and just wait again; only give up if
+			 * starting the next wait fails too. */
+			g_n_wait_errors++;
+			g_wait_rc = rc;
 		} else {
 			handle_host_message(msg, arg);
 		}
-		if (g_connected && shcl_wait_start(&g_s) < 0) {
-			disconnect();
+		if (g_connected) {
+			rc = shcl_wait_start(&g_s);
+			if (rc < 0) {
+				disconnect("couldn't restart waiting", rc);
+			}
 		}
 	}
 }
@@ -463,11 +484,29 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		}
 		return 0;
 
+	case WM_VBCLIP_STATUS: {
+		static char buf[400];
+
+		wsprintf(buf,
+		         "Host connection: %s\n\n"
+		         "Connected %u time(s), dropped %u time(s).\n"
+		         "Last drop: %s (status %ld)\n"
+		         "Last connect attempt: status %ld\n"
+		         "Wait errors recovered: %u (last status %ld)\n\n"
+		         "Protocol: %s",
+		         (LPSTR)(g_connected ? "connected" : "not connected (retrying)"),
+		         g_n_connects, g_n_drops, (LPSTR)g_drop_why, (long)g_drop_rc,
+		         (long)g_connect_rc, g_n_wait_errors, (long)g_wait_rc,
+		         (LPSTR)(g_connected ? (g_s.legacy ? "legacy" : "current") : "-"));
+		MessageBox(hwnd, buf, APP_TITLE " " APP_VERSION, MB_OK | MB_ICONINFORMATION);
+		return 0;
+	}
+
 	case WM_ENDSESSION:
 		/* Windows is exiting without destroying windows: release the host
 		 * connection so VBCLIP can use it in DOS afterwards. */
 		if (wp) {
-			disconnect();
+			disconnect("Windows exiting", 0);
 		}
 		return 0;
 
@@ -477,7 +516,7 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 			ChangeClipboardChain(hwnd, g_next_viewer);
 			g_in_chain = FALSE;
 		}
-		disconnect();
+		disconnect("unloading", 0);
 		PostQuitMessage(0);
 		return 0;
 	}
@@ -504,6 +543,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
 	(void)show;
 
+	if (has_switch(cmd, 'S')) {
+		if (running) {
+			PostMessage(running, WM_VBCLIP_STATUS, 0, 0);
+		} else {
+			MessageBox(0, "VBCLIPW is not running.", APP_TITLE, MB_OK | MB_ICONINFORMATION);
+		}
+		return 0;
+	}
 	if (has_switch(cmd, 'U')) {
 		if (running) {
 			PostMessage(running, WM_CLOSE, 0, 0);
@@ -520,7 +567,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		           "VBCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
 		           "the VirtualBox host (text).\n\n"
 		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
-		           "VBCLIPW /U\tunload\n\n"
+		           "VBCLIPW /U\tunload\n"
+		           "VBCLIPW /S\tshow connection status\n\n"
 		           "WIN.INI [VBCLIP] CodePage=1252 sets the Windows code page.",
 		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;

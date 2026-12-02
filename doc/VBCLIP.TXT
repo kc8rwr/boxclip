@@ -36,7 +36,8 @@ WINDOWS 3.X (VBCLIPW.EXE)
 VBCLIPW keeps the Windows clipboard and the host clipboard in sync: copy
 in Windows and paste on the host, or the other way round.  Start it from
 the load= line in WIN.INI (or the StartUp group); it has no window.
-VBCLIPW /U unloads it.  For a code page other than 1252, add to WIN.INI:
+VBCLIPW /U unloads it, VBCLIPW /S shows its
+connection status.  For a code page other than 1252, add to WIN.INI:
 
   [VBCLIP]
   CodePage=1250          (1250-1257)

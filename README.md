@@ -65,7 +65,8 @@ the way Guest Additions do on newer Windows:
   the host only when a program actually pastes.
 
 Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It has
-no window; `VBCLIPW /U` unloads it.  If Windows uses a code page other than
+no window; `VBCLIPW /U` unloads it and `VBCLIPW /S` shows whether it is
+connected to the host.  If Windows uses a code page other than
 1252 (Western European), set it in `WIN.INI`:
 
 ```
