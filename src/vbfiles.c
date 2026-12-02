@@ -703,7 +703,7 @@ typedef struct {
 typedef struct {
 	shcl_t s;
 	const uint16_t *cp;
-	int quiet;
+	int quiet, verbose;
 	volatile int *brk;
 
 	root_t roots[MAX_ROOTS];
@@ -954,8 +954,48 @@ static int list_next(list_t *l)
 	return 1;
 }
 
+static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace);
+
+static const char *msg_name(uint32_t msg)
+{
+	switch (msg) {
+	case SHCL_MSG_QUIT: return "quit";
+	case SHCL_MSG_FORMATS_REPORT: return "formats report";
+	case SHCL_MSG_READ_DATA_CID: return "read data";
+	case SHCL_MSG_TRANSFER_STATUS: return "transfer status";
+	case SHCL_MSG_ROOT_LIST_HDR_READ: return "root list header";
+	case SHCL_MSG_ROOT_LIST_ENTRY_READ: return "root list entry";
+	case SHCL_MSG_LIST_OPEN: return "folder open";
+	case SHCL_MSG_LIST_CLOSE: return "folder close";
+	case SHCL_MSG_LIST_HDR_READ: return "folder header";
+	case SHCL_MSG_LIST_ENTRY_READ: return "folder entry";
+	case SHCL_MSG_OBJ_OPEN: return "file open";
+	case SHCL_MSG_OBJ_CLOSE: return "file close";
+	case SHCL_MSG_OBJ_READ: return "file read";
+	case SHCL_MSG_TRANSFER_CANCEL: return "transfer cancel";
+	case SHCL_MSG_TRANSFER_ERROR: return "transfer error";
+	}
+	return "?";
+}
+
+/* /V: what the host asked and how we answered. */
+static void trace(tx_t *t, const char *what, int32_t rc)
+{
+	if (t->verbose) {
+		printf("    %s: %ld\n", what, (long)rc);
+	}
+}
+
 /* Handles one host message.  Returns 0 to go on, 1 to stop serving. */
 static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
+{
+	if (t->verbose) {
+		printf("host: %s (%lu, %lu parms)\n", msg_name(msg), (unsigned long)msg, (unsigned long)cparms);
+	}
+	return serve_msg2(t, msg, cparms, grace);
+}
+
+static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 {
 	uint64_t ctx = 0, h = 0;
 	int32_t rc;
@@ -997,9 +1037,9 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 				d[n++] = '\n';
 			}
 			d[n++] = '\0';
-			shcl_write(&t->s, SHCL_FMT_URI_LIST, t->data_lin, n);
+			trace(t, "sent the list", shcl_write(&t->s, SHCL_FMT_URI_LIST, t->data_lin, n));
 		} else {
-			shcl_write(&t->s, fmt, 0, 0);
+			trace(t, "no data in that format", shcl_write(&t->s, fmt, 0, 0));
 		}
 		return 0;
 	}
@@ -1008,16 +1048,22 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		uint32_t dir, status;
 		int32_t trc;
 
-		if (shcltx_get_status(&t->s, &ctx, &dir, &status, &trc) < 0) {
+		rc = shcltx_get_status(&t->s, &ctx, &dir, &status, &trc);
+		if (t->verbose) {
+			printf("    status %lu, direction %lu, result %ld, context %08lx%08lx: %ld\n",
+			       (unsigned long)status, (unsigned long)dir, (long)trc,
+			       (unsigned long)(ctx >> 32), (unsigned long)ctx, (long)rc);
+		}
+		if (rc < 0) {
 			return 0;
 		}
 		switch (status) {
 		case SHCL_TX_INITIALIZED:
 			close_all(t);
-			shcltx_reply_status(&t->s, ctx, SHCL_TX_INITIALIZED, 0);
+			trace(t, "replied initialized", shcltx_reply_status(&t->s, ctx, SHCL_TX_INITIALIZED, 0));
 			break;
 		case SHCL_TX_STARTED:
-			shcltx_reply_status(&t->s, ctx, SHCL_TX_STARTED, 0);
+			trace(t, "replied started", shcltx_reply_status(&t->s, ctx, SHCL_TX_STARTED, 0));
 			break;
 		case SHCL_TX_ERROR:
 			if (!t->quiet) {
@@ -1033,8 +1079,10 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 	}
 
 	case SHCL_MSG_ROOT_LIST_HDR_READ:
-		if (shcltx_get_root_hdr_req(&t->s, &ctx) >= 0) {
-			shcltx_root_count_write(&t->s, ctx, t->nroots);
+		rc = shcltx_get_root_hdr_req(&t->s, &ctx);
+		trace(t, "got request", rc);
+		if (rc >= 0) {
+			trace(t, "sent count", shcltx_root_count_write(&t->s, ctx, t->nroots));
 		}
 		return 0;
 
@@ -1042,7 +1090,9 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		uint32_t idx;
 		root_t *r;
 
-		if (shcltx_get_root_entry_req(&t->s, &ctx, &idx) < 0) {
+		rc = shcltx_get_root_entry_req(&t->s, &ctx, &idx);
+		trace(t, "got request", rc);
+		if (rc < 0) {
 			return 0;
 		}
 		if (idx >= t->nroots) {
@@ -1050,7 +1100,7 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		}
 		r = &t->roots[idx];
 		fill_info(t, r->is_dir, r->size, r->date, r->time);
-		shcltx_root_entry_write(&t->s, ctx, idx, t->name_lin, set_name(t, r->name), t->info_lin);
+		trace(t, r->name, shcltx_root_entry_write(&t->s, ctx, idx, t->name_lin, set_name(t, r->name), t->info_lin));
 		return 0;
 	}
 
@@ -1079,7 +1129,8 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 			l->started = 0;
 			h = k + 1;
 		}
-		shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_LIST_OPEN, rc, h);
+		trace(t, "folder open result", rc);
+		trace(t, "replied", shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_LIST_OPEN, rc, h));
 		return 0;
 
 	case SHCL_MSG_LIST_HDR_READ:
@@ -1140,7 +1191,8 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 				}
 			}
 		}
-		shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_OBJ_OPEN, rc, h);
+		trace(t, "file open result", rc);
+		trace(t, "replied", shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_OBJ_OPEN, rc, h));
 		return 0;
 
 	case SHCL_MSG_OBJ_READ: {
@@ -1159,7 +1211,10 @@ static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 			}
 		}
 		t->bytes_sent += got;
-		shcltx_obj_write(&t->s, ctx, h, t->data_lin, got);
+		rc = shcltx_obj_write(&t->s, ctx, h, t->data_lin, got);
+		if (t->verbose) {
+			printf("    asked %lu, sent %u: %ld\n", (unsigned long)cb, got, (long)rc);
+		}
 		return 0;
 	}
 
@@ -1210,6 +1265,7 @@ int files_send(const vbfiles_opts_t *o, int argc, char **argv)
 	memset(&t, 0, sizeof(t));
 	t.cp = o->cp;
 	t.quiet = o->quiet;
+	t.verbose = o->verbose;
 	t.brk = o->brk;
 	for (k = 0; k < MAX_OBJS; k++) {
 		t.objs[k] = -1;
@@ -1262,6 +1318,10 @@ int files_send(const vbfiles_opts_t *o, int argc, char **argv)
 	}
 
 	rc = shcl_report_formats(&t.s, SHCL_FMT_URI_LIST);
+	if (t.verbose) {
+		printf("offered files to the host: %ld (host features %08lx)\n", (long)rc,
+		       (unsigned long)t.s.host_features);
+	}
 	if (rc < 0) {
 		err_out("offering the files", rc);
 		result = FILES_ERROR;

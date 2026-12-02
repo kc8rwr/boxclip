@@ -737,7 +737,7 @@ static int do_copy(void)
 
 int main(int argc, char **argv)
 {
-	int paste = 0, files = 0, list = 0, overwrite = 0;
+	int paste = 0, files = 0, list = 0, overwrite = 0, verbose = 0;
 	int i, nnames = 0;
 	char **names = (char **)malloc(sizeof(char *) * (argc + 1));
 
@@ -765,6 +765,9 @@ int main(int argc, char **argv)
 			break;
 		case 'O':
 			overwrite = 1;
+			break;
+		case 'V':
+			verbose = 1;
 			break;
 		case 'Q':
 			g_quiet = 1;
@@ -806,6 +809,7 @@ int main(int argc, char **argv)
 		o.overwrite = overwrite;
 		o.quiet = g_quiet;
 		o.brk = &g_break;
+		o.verbose = verbose;
 		return nnames ? files_send(&o, nnames, names) : files_receive(&o);
 	}
 	return paste ? do_paste() : do_copy();

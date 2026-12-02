@@ -18,6 +18,7 @@ typedef struct {
 	int list_only;          /* /L: list, don't save */
 	int overwrite;          /* /O: replace existing files */
 	int quiet;              /* /Q: no per-file output */
+	int verbose;            /* /V: show every host request */
 	volatile int *brk;      /* set by Ctrl-C */
 } vbfiles_opts_t;
 
