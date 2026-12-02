@@ -10,9 +10,12 @@
 #include <stdint.h>
 #include "vbox.h"
 
-#define TSR_MAGIC       "VBPASTE5"      /* 8 bytes; bump when the layout changes */
-#define TSR_POOL_SIZE   (15 + 2 * VBOX_AREA_SIZE)
-#define TSR_STACK_SIZE  768
+#define TSR_MAGIC       "VBPASTE6"      /* 8 bytes; bump when the layout changes */
+/* The TSR only uses one request slot, so its locked area is one slot big
+ * (plus room to align it inside one page). */
+#define TSR_AREA_SIZE   VBOX_SLOT_SIZE
+#define TSR_POOL_SIZE   (15 + 2 * TSR_AREA_SIZE)
+#define TSR_STACK_SIZE  512
 
 /* Hotkey modifier bits. */
 #define MOD_SHIFT       0x01

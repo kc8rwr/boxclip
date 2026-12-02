@@ -38,13 +38,16 @@ all: vbclip.exe vbclipw.exe vbpaste.exe .SYMBOLIC
 vbclip.exe: $(DOSOBJS)
 	$(LD) op quiet system dos name $@ file { $(DOSOBJS) }
 
+vbpaste.obj: src/vbpaste.c src/pastetsr.h src/vbox.h src/vmmdev.h
+	$(CC) $(DOSFLAGS) -fo=$@ src/vbpaste.c
+
 vbpaste.exe: vbpaste.lnk $(PASTEOBJS)
 	$(LD) op quiet @vbpaste.lnk name $@ file { $(PASTEOBJS) }
 
 tsrstub.obj: src/tsrstub.asm
 	wasm -q -fo=$@ src/tsrstub.asm
 
-pastetsr.obj: src/pastetsr.c .AUTODEPEND
+pastetsr.obj: src/pastetsr.c src/pastetsr.h src/vbox.h src/vmmdev.h
 	$(CC) $(TSRFLAGS) -fo=$@ src/pastetsr.c
 
 vbclipw.exe: $(WINOBJS)

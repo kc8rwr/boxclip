@@ -1,4 +1,4 @@
-VBCLIP 1.2 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
+VBCLIP 1.3 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
 ========================================================================
 
 Copy and paste text between a DOS or Windows 3.1 / WfW 3.11 virtual
@@ -35,7 +35,7 @@ press a key in DOS.
 
 PASTE INTO ANY DOS PROGRAM (VBPASTE.EXE)
 
-VBPASTE is a small TSR (about 5 KB plus its buffer) that loads itself into
+VBPASTE is a small TSR (under 4 KB plus its buffer) that loads itself into
 upper memory when there is room.  Load it, then press Ctrl+Alt+V in any
 DOS program and the host clipboard is typed in.  Press the hotkey again to
 stop a long paste.

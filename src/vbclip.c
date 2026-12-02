@@ -33,7 +33,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "1.2"
+#define VBCLIP_VERSION "1.3"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1

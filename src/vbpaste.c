@@ -40,6 +40,7 @@
 #define MAX_BUF_KB      48
 
 extern uint8_t __far *plat_dos_pool;
+extern unsigned plat_dos_area;
 
 static uint32_t linear(const void __far *p)
 {
@@ -401,6 +402,7 @@ int main(int argc, char **argv)
 #define RELOC(p) MK_FP(FP_SEG(p) + delta, FP_OFF(p))
 
 		plat_dos_pool = (uint8_t __far *)RELOC(tsr.pool);
+		plat_dos_area = TSR_AREA_SIZE;
 #ifdef VBPASTE_TEST
 		/* Test builds (DOSBox): no device; exercise install/unload only. */
 		memset(&vb, 0, sizeof(vb));

@@ -24,8 +24,11 @@
  * next page, then the area itself. */
 static uint8_t area_pool[15 + VBOX_AREA_SIZE + VBOX_AREA_SIZE];
 
-/* A TSR can point this at a pool of the same size in its resident part. */
+/* A TSR can point this at a pool in its resident part, and shrink the area
+ * if it only uses the first request slot.  The pool must hold
+ * 15 + 2 * plat_dos_area bytes (room to align the area inside one page). */
 uint8_t __far *plat_dos_pool;
+unsigned plat_dos_area = VBOX_AREA_SIZE;
 
 uint32_t vbox_linear(const void __far *p)
 {
@@ -109,7 +112,7 @@ int plat_open(vbox_t *vb)
 
 	/* Move to the next page if the area would straddle a page boundary,
 	 * so it is physically contiguous however memory is mapped. */
-	if ((start & 0xFFF) + VBOX_AREA_SIZE > 0x1000) {
+	if ((start & 0xFFF) + plat_dos_area > 0x1000) {
 		start = (start + 0xFFF) & ~0xFFFUL;
 	}
 	area += (unsigned)(start - lin);
@@ -122,7 +125,7 @@ int plat_open(vbox_t *vb)
 		struct SREGS s;
 		uint8_t *dds = vb->vds_dds;
 
-		*(uint32_t *)(dds + 0) = VBOX_AREA_SIZE;    /* region size */
+		*(uint32_t *)(dds + 0) = plat_dos_area;     /* region size */
 		*(uint32_t *)(dds + 4) = FP_OFF(area);      /* offset */
 		*(uint16_t *)(dds + 8) = FP_SEG(area);      /* segment */
 

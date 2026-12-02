@@ -18,7 +18,8 @@ Guest Additions, network or TSR needed.
 
 Tested with MS-DOS 6 and Windows for Workgroups 3.11 (386 enhanced mode)
 on a VirtualBox 7.2.18 Linux host: text with Notepad, pictures with
-Paintbrush, Write and Internet Explorer to and from GIMP and Firefox.  It should also work with FreeDOS, PC DOS,
+Paintbrush, Write and Internet Explorer to and from GIMP and Firefox,
+VBPASTE with EDIT.  It should also work with FreeDOS, PC DOS,
 DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
 -- reports welcome.
 
@@ -62,7 +63,7 @@ scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
 
 ## Paste into any DOS program: VBPASTE
 
-`VBPASTE.EXE` is a small TSR (about 5 KB plus its paste buffer) that moves
+`VBPASTE.EXE` is a small TSR (under 4 KB plus its paste buffer) that moves
 itself into upper memory when there is room.  Load it, then press
 **Ctrl+Alt+V** in any DOS program and the host clipboard is typed in as if
 from the keyboard.  Press the hotkey again to stop a long paste.
