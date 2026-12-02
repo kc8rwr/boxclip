@@ -27,9 +27,11 @@
  *   CodePage=1252    Windows (ANSI) code page of the text; 1250-1257
  *   Unicode=Convert  host characters the code page lacks: Convert (look-
  *                    alikes, emoji as emoticons), Strip, or Raw (UTF-8)
+ *   BasicChars=1     plain text from the host: only characters that bitmap
+ *                    fonts (Notepad's) have -- no 0x80-0x9F
  *   TextOnly=0       1: plain text only, no formatted text or pictures
  *   ShowIcon=1       0: no icon (settings from WIN.INI only)
- * The menu writes Unicode= and TextOnly= back, so they persist.
+ * The menu writes Unicode=, BasicChars= and TextOnly= back, so they persist.
  */
 
 #include <string.h>
@@ -64,7 +66,12 @@ static shcl_t    g_s;
 static BOOL      g_connected;
 static UINT      g_reconnect_wait;
 
-static const uint16_t *g_cp;
+static const uint16_t *g_cp;           /* the code page, as Windows defines it */
+static uint16_t  g_cp_fonts[128];       /* ... without what no Windows 3.1 font
+                                           has (for host -> Windows) */
+static uint16_t  g_cp_basic[128];       /* ... and without 0x80-0x9F, which
+                                           bitmap fonts lack (plain text) */
+static BOOL      g_basic = TRUE;        /* plain text: basic font characters */
 static UINT      g_cpnum;               /* its number, for the RTF header */
 static UINT      g_cf_rtf;              /* registered "Rich Text Format" */
 static unsigned  g_xlmode = XL_CONVERT; /* characters outside the code page */
@@ -78,6 +85,7 @@ static BOOL      g_own_real;            /* we own the clipboard with real data
 #define IDM_TEXTONLY    0x0140
 #define IDM_PLAIN       0x0150
 #define IDM_STATUS      0x0160
+#define IDM_BASIC       0x0170
 
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
@@ -197,7 +205,7 @@ static HGLOBAL render_host_text(void)
 				}
 				outlen++;
 			}
-			n = xl_char(g_cp, c, lo, g_xlmode, x);
+			n = xl_char(g_basic ? g_cp_basic : g_cp_fonts, c, lo, g_xlmode, x);
 			if (XL_PAIR(c, lo)) {
 				i++;
 			}
@@ -297,14 +305,14 @@ static HGLOBAL render_host_rtf(void)
 	if (needed > b.cb) {
 		needed = b.cb;
 	}
-	outcb = html_to_rtf(b.p, needed, 0, g_cp, (uint16_t)g_cpnum);
+	outcb = html_to_rtf(b.p, needed, 0, g_cp_fonts, (uint16_t)g_cpnum);
 	h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, outcb);
 	if (!h) {
 		wbuf_free(&b);
 		return 0;
 	}
 	out = (uint8_t __huge *)GlobalLock(h);
-	html_to_rtf(b.p, needed, out, g_cp, (uint16_t)g_cpnum);
+	html_to_rtf(b.p, needed, out, g_cp_fonts, (uint16_t)g_cpnum);
 	GlobalUnlock(h);
 	wbuf_free(&b);
 	return h;
@@ -796,6 +804,9 @@ static void update_menu(void)
 		              MF_BYCOMMAND | (i == g_xlmode ? MF_CHECKED : MF_UNCHECKED));
 	}
 	CheckMenuItem(m, IDM_TEXTONLY, MF_BYCOMMAND | (g_text_only ? MF_CHECKED : MF_UNCHECKED));
+	/* Only means something when characters get converted or stripped. */
+	CheckMenuItem(m, IDM_BASIC, MF_BYCOMMAND | (g_basic ? MF_CHECKED : MF_UNCHECKED));
+	EnableMenuItem(m, IDM_BASIC, MF_BYCOMMAND | (g_xlmode == XL_RAW ? MF_GRAYED : MF_ENABLED));
 }
 
 /* The icon's menu: Windows' system menu, cut down (it can't be restored)
@@ -813,6 +824,7 @@ static void build_menu(void)
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_CONVERT, "   &Convert to look-alikes");
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_STRIP, "   &Strip them");
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_RAW, "   Paste &raw UTF-8");
+	AppendMenu(m, MF_STRING, IDM_BASIC, "   Limit to &basic font characters");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_TEXTONLY, "Plain &text only");
 	AppendMenu(m, MF_STRING, IDM_PLAIN, "Make clipboard &plain text");
@@ -840,6 +852,14 @@ static void set_mode(unsigned mode)
 	g_xlmode = mode;
 	rtf_xl_mode = mode;
 	WriteProfileString("VBCLIP", "Unicode", xl_mode_names[mode]);
+	update_menu();
+	settings_changed();
+}
+
+static void set_basic(BOOL on)
+{
+	g_basic = on;
+	WriteProfileString("VBCLIP", "BasicChars", on ? "1" : "0");
 	update_menu();
 	settings_changed();
 }
@@ -929,6 +949,11 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		case IDM_TEXTONLY:
 			set_text_only(!g_text_only);
 			return 0;
+		case IDM_BASIC:
+			if (g_xlmode != XL_RAW) {
+				set_basic(!g_basic);
+			}
+			return 0;
 		case IDM_PLAIN:
 			make_plain();
 			return 0;
@@ -1013,13 +1038,15 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		         "Last connect attempt: status %ld\n"
 		         "Wait errors recovered: %u (last status %ld)\n\n"
 		         "Protocol: %s\n"
-		         "Characters not in code page %u: %s\n"
+		         "Characters not in code page %u: %s%s\n"
 		         "Plain text only: %s",
 		         (LPSTR)(g_connected ? "connected" : "not connected (retrying)"),
 		         g_n_connects, g_n_drops, (LPSTR)g_drop_why, (long)g_drop_rc,
 		         (long)g_connect_rc, g_n_wait_errors, (long)g_wait_rc,
 		         (LPSTR)(g_connected ? (g_s.legacy ? "legacy" : "current") : "-"),
-		         g_cpnum, (LPSTR)xl_mode_names[g_xlmode], (LPSTR)(g_text_only ? "yes" : "no"));
+		         g_cpnum, (LPSTR)xl_mode_names[g_xlmode],
+		         (LPSTR)(g_xlmode != XL_RAW && g_basic ? " (basic font characters)" : ""),
+		         (LPSTR)(g_text_only ? "yes" : "no"));
 		MessageBox(hwnd, buf, APP_TITLE " " APP_VERSION, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
@@ -1074,7 +1101,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		           "VBCLIPW /U\tunload\n"
 		           "VBCLIPW /S\tshow connection status\n\n"
 		           "Click its icon for settings.  WIN.INI [VBCLIP]: CodePage=1252,\n"
-		           "Unicode=Convert|Strip|Raw, TextOnly=0|1, ShowIcon=0|1.",
+		           "Unicode=Convert|Strip|Raw, BasicChars=1|0, TextOnly=0|1, ShowIcon=0|1.",
 		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
@@ -1106,6 +1133,23 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		g_cp = cp_table(1252);
 	}
 	g_cpnum = cp;
+	/* Characters added to the Windows code pages after Windows 3.1 (the
+	 * euro sign, and Z/z with caron in 1252) are in no Windows 3.1 font,
+	 * so host text treats them as missing.  Bitmap fonts such as Notepad's
+	 * System font have nothing at 0x80-0x9F at all. */
+	{
+		unsigned i;
+
+		for (i = 0; i < 128; i++) {
+			g_cp_fonts[i] = g_cp[i];
+			g_cp_basic[i] = i < 0x20 ? 0 : g_cp[i];
+		}
+		g_cp_fonts[0x00] = 0;               /* 0x80: euro */
+		if (cp == 1252) {
+			g_cp_fonts[0x0E] = 0;           /* 0x8E: Z caron */
+			g_cp_fonts[0x1E] = 0;           /* 0x9E: z caron */
+		}
+	}
 	g_cf_rtf = RegisterClipboardFormat("Rich Text Format");
 	{
 		char mode[16];
@@ -1117,6 +1161,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		rtf_xl_mode = g_xlmode;
 	}
 	g_text_only = GetProfileInt("VBCLIP", "TextOnly", 0) != 0;
+	g_basic = GetProfileInt("VBCLIP", "BasicChars", 1) != 0;
 	g_show_icon = GetProfileInt("VBCLIP", "ShowIcon", 1) != 0;
 
 	memset(&wc, 0, sizeof(wc));

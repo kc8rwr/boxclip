@@ -111,6 +111,9 @@ Start it from the load= line in WIN.INI (or the StartUp group).  It sits
 at the bottom of the screen as an icon labelled VBCLIP; click it for:
 
   Host characters not in the code page: Convert / Strip / Raw UTF-8
+  Limit to basic font characters   (on) plain text from the host only
+                           uses characters Notepad's fonts show: curly
+                           quotes, dashes etc. become " ' -- ...
   Plain text only          only plain text both ways (icon: VBCLIP (text))
   Make clipboard plain text   strip the clipboard to its text once, then
                            paste -- Windows 3.1's "Paste as text"
@@ -123,6 +126,7 @@ unloads it, VBCLIPW /S shows its connection status.  WIN.INI settings:
   [VBCLIP]
   CodePage=1252          Windows code page (1250-1257)
   Unicode=Convert        Convert, Strip or Raw
+  BasicChars=1           0 = real curly quotes etc. in plain text too
   TextOnly=0             1 = plain text only
   ShowIcon=1             0 = no icon (runs hidden; set things here)
 
@@ -148,6 +152,12 @@ REQUIREMENTS
 - Works with or without EMM386.
 - Pastes bigger than a few hundred thousand characters need plain DOS
   with HIMEM.SYS (see below).
+- Turn off VirtualBox's Drag and Drop for the VM (Devices > Drag and
+  Drop > Disabled).  It needs official Guest Additions, so it can't work
+  here, and while it's on, holding the mouse button past the edge of the
+  VM window (selecting text, say) pops up "Drag and drop operation from
+  guest to host failed".  VBCLIP doesn't use it; clipboard file transfers
+  are a separate setting and keep working.
 
 
 BIG PASTES
@@ -179,7 +189,9 @@ is enough), or a default for both in AUTOEXEC.BAT:
 
   SET VBCLIP=/X:STRIP
 
-Windows: VBCLIPW's icon menu, or Unicode= in WIN.INI.
+Windows: VBCLIPW's icon menu, or Unicode= in WIN.INI.  No Windows 3.1
+font has the euro sign (or Z/z with caron in 1252), so VBCLIPW always
+converts those; see "Limit to basic font characters" above for the rest.
 
 
 KNOWN LIMITS

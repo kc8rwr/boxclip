@@ -208,6 +208,14 @@ for its menu:
 
 * **Host characters not in the code page:** *Convert to look-alikes*,
   *Strip them* or *Paste raw UTF-8* (see *Text conversion*).
+* **Limit to basic font characters** (on by default): plain text from the
+  host uses only characters Windows 3.1's bitmap fonts can show, so
+  Notepad, Cardfile and the like don't display black boxes.  Curly quotes,
+  dashes, `…`, `™`, `œ`, `š` and the rest of the 0x80-0x9F range become
+  `"` `'` `--` `...` `(TM)` `oe` `s`.  Turn it off if your plain-text
+  programs use TrueType fonts and you want the real characters.  It
+  doesn't affect formatted text (RTF), which word processors draw in
+  TrueType fonts, and it is greyed out in raw mode.
 * **Plain text only:** pass only plain text, both ways -- no formatted
   text, no pictures.  The icon then reads *VBCLIP (text)*.  Handy as a
   standing "paste as text" for a while.
@@ -228,6 +236,7 @@ The settings live in the `[VBCLIP]` section of `WIN.INI`:
 [VBCLIP]
 CodePage=1252       Windows code page, 1250-1257 (default 1252, Western)
 Unicode=Convert     Convert, Strip or Raw
+BasicChars=1        0 = real 0x80-0x9F characters in plain text too
 TextOnly=0          1 = plain text only
 ShowIcon=1          0 = no icon: VBCLIPW runs hidden, set things here
 ```
@@ -256,6 +265,14 @@ a way to try the fallback on any host.
 * Works with or without EMM386; uses VDS to find physical addresses.
 * For pastes bigger than a few hundred thousand characters: plain DOS with
   HIMEM.SYS (see *Big pastes*).
+* Best with VirtualBox's **Drag and Drop turned off** for the VM (Devices >
+  Drag and Drop > Disabled, or in Settings > General > Advanced).  It needs
+  official Guest Additions, so it can't work in DOS or Windows 3.x, and
+  while it is on, holding a mouse button down past the edge of the VM
+  window -- selecting text, say -- makes VirtualBox report "Drag and drop
+  operation from guest to host failed".  VBCLIP doesn't use it, and
+  clipboard file transfers (`VBCLIP /F`) are a separate setting that keeps
+  working.
 
 Tested on a VirtualBox 7.2.18 Linux (X11) host with MS-DOS 6 and Windows
 for Workgroups 3.11.  On hosts that don't support the current
@@ -285,7 +302,13 @@ SET VBCLIP=/X:STRIP
 ```
 
 A `/X` on the command line wins over the variable.  In Windows, use
-VBCLIPW's icon menu or `Unicode=` in `WIN.INI`.  Text going to the host is
+VBCLIPW's icon menu or `Unicode=` in `WIN.INI`.
+
+Windows 3.1's fonts predate some of their own code page: the euro sign
+(and, in 1252, `Ž` `ž`) arrived around 1998 and no Windows 3.1 font has
+them, so VBCLIPW treats them as missing everywhere (`EUR`, `Z`, `z`).  The
+bitmap fonts most Windows 3.1 programs use for plain text have nothing at
+all in 0x80-0x9F, hence *Limit to basic font characters*.  Text going to the host is
 never changed: every code page character has a Unicode equivalent.
 
 ## Big pastes

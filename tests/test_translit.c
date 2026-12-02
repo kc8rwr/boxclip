@@ -40,10 +40,32 @@ static void conv(const uint16_t *hi, unsigned mode, const char *in, char *out)
 	out[o] = 0;
 }
 
+/* VBCLIPW's reduced tables: cp 12520 = 1252 without the post-Windows 3.1
+ * additions, 12521 = without all of 0x80-0x9F (BasicChars). */
+static uint16_t t_fonts[128], t_basic[128];
+
+static const uint16_t *table(int cp)
+{
+	const uint16_t *w = cp_table(1252);
+	unsigned i;
+
+	if (cp < 10000) {
+		return cp_table((uint16_t)cp);
+	}
+	if (!w) {
+		return 0;
+	}
+	for (i = 0; i < 128; i++) {
+		t_fonts[i] = (i == 0x00 || i == 0x0E || i == 0x1E) ? 0 : w[i];
+		t_basic[i] = i < 0x20 ? 0 : w[i];
+	}
+	return cp == 12520 ? t_fonts : t_basic;
+}
+
 static void check(int cp, unsigned mode, const char *in, const char *want)
 {
 	char got[1024];
-	const uint16_t *hi = cp_table((uint16_t)cp);
+	const uint16_t *hi = table(cp);
 
 	if (!hi) {
 		return;                         /* not in this build's tables */
@@ -80,6 +102,10 @@ int main(void)
 	check(1252, XL_CONVERT, "\xe2\x80\x9cq\xe2\x80\x9d\xe2\x80\xa6\xe2\x84\xa2\xe2\x82\xac", "\x93q\x94\x85\x99\x80");
 	check(1252, XL_CONVERT, "\xc5\x81" "a", "La");
 	check(1250, XL_CONVERT, "\xc5\x81" "a", "\xa3" "a");                     /* Ł in 1250 */
+	/* VBCLIPW's Windows 3.1 tables */
+	check(12520, XL_CONVERT, "\xe2\x80\x9cq\xe2\x80\x9d \xe2\x82\xac \xc5\xbe\xc5\xa1", "\x93q\x94 EUR z\x9a");
+	check(12521, XL_CONVERT, "\xe2\x80\x9cq\xe2\x80\x9d it\xe2\x80\x99s \xe2\x80\x94 \xe2\x80\xa6 \xe2\x84\xa2 \xc5\x93 \xc5\xa1 \xc2\xa9", "\"q\" it's -- ... (TM) oe s \xa9");
+	check(12521, XL_STRIP, "\xe2\x80\x9cq\xe2\x80\x9d \xc2\xa9", "q \xa9");
 	/* Strip */
 	check(437, XL_STRIP, "caf\xc3\xa9 \xe2\x80\x9cq\xe2\x80\x9d \xf0\x9f\x99\x82!", "caf\x82 q !");
 	/* Raw */
