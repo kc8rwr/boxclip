@@ -1,4 +1,4 @@
-VBCLIP 1.1 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
+VBCLIP 1.2 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
 ========================================================================
 
 Copy and paste text between a DOS or Windows 3.1 / WfW 3.11 virtual

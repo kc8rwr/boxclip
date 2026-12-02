@@ -1,8 +1,8 @@
-VBCLIP 1.1 - VirtualBox clipboard for
-DOS & Windows 3.1. Copy and paste text
-between a DOS or Win 3.1/WfW 3.11 VM and
-the VirtualBox host. No Guest Additions.
+VBCLIP 1.2 - VirtualBox clipboard for
+DOS & Windows 3.1. Copy & paste text,
+pictures between a DOS or Win 3.1/3.11
+VM and the VirtualBox host. No Additions.
  VBCLIP.EXE   DOS: dir | VBCLIP, /P
- VBCLIPW.EXE  Win3.x: automatic sync
+ VBCLIPW.EXE  Win3.x: auto sync, images
 Code page conversion, big pastes via
 XMS. GPL-2.0-or-later, source included.

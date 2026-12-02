@@ -15,7 +15,8 @@ Guest Additions, network or TSR needed.
 * Open source (GPL), built with Open Watcom
 
 Tested with MS-DOS 6 and Windows for Workgroups 3.11 (386 enhanced mode)
-on a VirtualBox 7.2.18 Linux host.  It should also work with FreeDOS, PC DOS,
+on a VirtualBox 7.2.18 Linux host: text with Notepad, pictures with
+Paintbrush, Write and Internet Explorer to and from GIMP and Firefox.  It should also work with FreeDOS, PC DOS,
 DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
 -- reports welcome.
 
@@ -70,7 +71,14 @@ the way Guest Additions do on newer Windows:
   LibreOffice on the host.  Host images are converted to the bitmap forms
   Windows 3.1 understands (24-bit or palette, transparency blended over
   white).  On a Linux host the source program must offer BMP alongside PNG,
-  which GTK and Qt programs normally do.
+  which GTK and Qt programs normally do.  Going the other way, VirtualBox
+  offers guest pictures to Linux programs as BMP only: GIMP and LibreOffice
+  take that, Firefox doesn't (paste into GIMP first, or convert with
+  `xclip -selection clipboard -t image/bmp -o | convert - png:- | xclip
+  -selection clipboard -t image/png -i`).
+* Very large pictures can exceed what Windows 3.1 programs handle:
+  Paintbrush clips a paste to its canvas and runs out of memory with huge
+  canvases, and Write refuses very big pictures.
 
 Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It has
 no window; `VBCLIPW /U` unloads it and `VBCLIPW /S` shows whether it is
