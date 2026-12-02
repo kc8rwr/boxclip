@@ -10,6 +10,8 @@
  *     clipboard with *delayed rendering*, so the text is only fetched from
  *     the host when a program actually pastes it;
  *   - answers the host's requests for the guest's text.
+ * Formatted text travels as HTML on the host side and as "Rich Text Format"
+ * on the Windows side (WordPerfect, Word for Windows, Ami Pro ...).
  * Host messages are collected by an asynchronous wait call that a timer
  * checks every 100 ms.
  *
@@ -29,10 +31,11 @@
 #include "xlat.h"
 #include "plat_w16.h"
 #include "dib.h"
+#include "rtf.h"
 
 #define APP_NAME        "VBCLIPW"
 #define APP_TITLE       "VBCLIP clipboard agent"
-#define APP_VERSION     "1.3"
+#define APP_VERSION     "1.4"
 #define CLASS_NAME      "VBClipAgent"
 
 #define TIMER_ID        1
@@ -53,6 +56,8 @@ static BOOL      g_connected;
 static UINT      g_reconnect_wait;
 
 static const uint16_t *g_cp;
+static UINT      g_cpnum;               /* its number, for the RTF header */
+static UINT      g_cf_rtf;              /* registered "Rich Text Format" */
 
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
@@ -260,6 +265,33 @@ static HBITMAP render_host_bitmap(void)
 	return hbm;
 }
 
+/* Fetches the host's HTML and returns it as a "Rich Text Format" block, or 0. */
+static HGLOBAL render_host_rtf(void)
+{
+	wbuf_t b;
+	uint32_t needed = 0, outcb;
+	HGLOBAL h;
+	uint8_t __huge *out;
+
+	if (!g_connected || read_host(SHCL_FMT_HTML, &b, &needed) < 0) {
+		return 0;
+	}
+	if (needed > b.cb) {
+		needed = b.cb;
+	}
+	outcb = html_to_rtf(b.p, needed, 0, g_cp, (uint16_t)g_cpnum);
+	h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, outcb);
+	if (!h) {
+		wbuf_free(&b);
+		return 0;
+	}
+	out = (uint8_t __huge *)GlobalLock(h);
+	html_to_rtf(b.p, needed, out, g_cp, (uint16_t)g_cpnum);
+	GlobalUnlock(h);
+	wbuf_free(&b);
+	return h;
+}
+
 static uint32_t g_host_formats;         /* formats we offered for the host */
 static uint32_t g_pending_formats;
 
@@ -275,6 +307,10 @@ static void take_host(uint32_t formats)
 	g_take_pending = FALSE;
 	EmptyClipboard();
 	g_host_formats = formats;
+	/* Richest first: programs that take RTF look for it before text. */
+	if ((formats & SHCL_FMT_HTML) && g_cf_rtf) {
+		SetClipboardData(g_cf_rtf, 0);
+	}
 	if (formats & SHCL_FMT_UNICODETEXT) {
 		SetClipboardData(CF_TEXT, 0);
 	}
@@ -299,6 +335,9 @@ static void report_windows_clipboard(void)
 	}
 	if (IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_BITMAP)) {
 		formats |= SHCL_FMT_BITMAP;
+	}
+	if (g_cf_rtf && IsClipboardFormatAvailable(g_cf_rtf)) {
+		formats |= SHCL_FMT_HTML;
 	}
 	/* An empty report is fine: the host ignores it unless the guest owned
 	 * the host clipboard, in which case it correctly clears it. */
@@ -429,6 +468,28 @@ static uint32_t guest_dib(wbuf_t *b)
 	return 0;
 }
 
+/* Formatted text for the host: RTF converted to HTML (clipboard already
+ * open).  Returns the byte count including the NUL, or 0. */
+static uint32_t guest_html(wbuf_t *b)
+{
+	HGLOBAL h = GetClipboardData(g_cf_rtf);
+	const uint8_t __huge *src = h ? (const uint8_t __huge *)GlobalLock(h) : 0;
+	uint32_t size, n;
+
+	if (!src) {
+		return 0;
+	}
+	size = GlobalSize(h);
+	n = rtf_to_html(src, size, 0, g_cp);
+	if (wbuf_alloc(b, n)) {
+		GlobalUnlock(h);
+		return 0;
+	}
+	rtf_to_html(src, size, b->p, g_cp);
+	GlobalUnlock(h);
+	return n;
+}
+
 static void answer_host_read(uint32_t fmt)
 {
 	wbuf_t b;
@@ -446,6 +507,9 @@ static void answer_host_read(uint32_t fmt)
 		} else if (fmt & SHCL_FMT_BITMAP) {
 			fmt = SHCL_FMT_BITMAP;
 			n = guest_dib(&b);
+		} else if ((fmt & SHCL_FMT_HTML) && g_cf_rtf) {
+			fmt = SHCL_FMT_HTML;
+			n = guest_html(&b);
 		}
 		CloseClipboard();
 	}
@@ -505,7 +569,7 @@ static void handle_host_message(uint32_t msg, uint32_t arg)
 		if (g_offered_at && GetTickCount() - g_offered_at < OFFER_GRACE_MS) {
 			break;
 		}
-		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP;
+		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP | SHCL_FMT_HTML;
 		if (formats) {
 			take_host(formats);
 		}
@@ -629,6 +693,8 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 			h = render_host_dib();
 		} else if (wp == CF_BITMAP) {
 			h = render_host_bitmap();
+		} else if (wp == g_cf_rtf && g_cf_rtf) {
+			h = render_host_rtf();
 		}
 		if (h) {
 			SetClipboardData(wp, h);
@@ -642,6 +708,9 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		if (GetClipboardOwner() == hwnd && OpenClipboard(hwnd)) {
 			HANDLE h;
 
+			if ((g_host_formats & SHCL_FMT_HTML) && g_cf_rtf && (h = render_host_rtf()) != 0) {
+				SetClipboardData(g_cf_rtf, h);
+			}
 			if ((g_host_formats & SHCL_FMT_UNICODETEXT) && (h = render_host_text()) != 0) {
 				SetClipboardData(CF_TEXT, h);
 			}
@@ -719,7 +788,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	if (has_switch(cmd, '?')) {
 		MessageBox(0,
 		           "VBCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
-		           "the VirtualBox host (text and pictures).\n\n"
+		           "the VirtualBox host (text, formatted text and pictures).\n\n"
 		           "Run these from File > Run, not a DOS box.\n\n"
 		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
 		           "VBCLIPW /U\tunload\n"
@@ -752,8 +821,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	cp = GetProfileInt("VBCLIP", "CodePage", 1252);
 	g_cp = cp_table((uint16_t)cp);
 	if (!g_cp) {
+		cp = 1252;
 		g_cp = cp_table(1252);
 	}
+	g_cpnum = cp;
+	g_cf_rtf = RegisterClipboardFormat("Rich Text Format");
 
 	memset(&wc, 0, sizeof(wc));
 	wc.lpfnWndProc = AgentWndProc;

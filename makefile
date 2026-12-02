@@ -26,7 +26,7 @@ WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/
 
 DOSOBJS = vbclip.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
 PASTEOBJS = tsrstub.obj pastetsr.obj vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
-WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob cptab.wob
+WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
 
 .EXTENSIONS:
 .EXTENSIONS: .exe .obj .wob .c .h .asm

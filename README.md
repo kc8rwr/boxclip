@@ -1,7 +1,7 @@
 # VBCLIP: VirtualBox shared clipboard for DOS and Windows 3.1 guests
 
-**Copy and paste text and pictures between a DOS or Windows 3.1 virtual
-machine and the VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
+**Copy and paste text, formatted text and pictures between a DOS or
+Windows 3.1 virtual machine and the VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
 for DOS or Windows 3.x; VBCLIP fills the clipboard part of that gap.  No
 Guest Additions, network or TSR needed.
 
@@ -10,8 +10,9 @@ Guest Additions, network or TSR needed.
 * **VBPASTE.EXE** for MS-DOS: press Ctrl+Alt+V in any DOS program (EDIT,
   WordPerfect, a terminal...) and the host clipboard is typed in
 * **VBCLIPW.EXE** for Windows 3.1 / Windows for Workgroups 3.11: shares the
-  clipboard automatically -- text and images (screenshots, Paintbrush
-  pictures) -- copy in Windows, paste on the host, and back
+  clipboard automatically -- text, formatted text (RTF for WordPerfect and
+  Word, HTML on the host) and images (screenshots, Paintbrush pictures) --
+  copy in Windows, paste on the host, and back
 * Converts Unicode to and from DOS and Windows code pages (437, 850, 1252, ...)
 * Handles big pastes (megabytes) through XMS in plain DOS
 * Open source (GPL), built with Open Watcom
@@ -118,6 +119,16 @@ the way Guest Additions do on newer Windows:
 * Very large pictures can exceed what Windows 3.1 programs handle:
   Paintbrush clips a paste to its canvas and runs out of memory with huge
   canvases, and Write refuses very big pictures.
+* Formatted text works both ways with Windows word processors that use
+  Rich Text Format on the clipboard (WordPerfect for Windows, Word for
+  Windows, Ami Pro).  When the host offers HTML -- Firefox, LibreOffice,
+  Thunderbird and most Linux programs do -- VBCLIPW converts it to RTF, and
+  RTF copied in Windows reaches the host as HTML.  Bold, italic, underline,
+  strike-through, superscript/subscript, monospace, font sizes, headings,
+  paragraphs, lists, centring and simple tables (cells separated by tabs)
+  carry over; colours, images and links don't.  Plain text is always
+  offered alongside, so Notepad and other programs paste as before.  Write
+  3.1 doesn't use RTF on the clipboard and pastes plain text.
 
 Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It has
 no window; `VBCLIPW /U` unloads it and `VBCLIPW /S` shows whether it is
@@ -187,8 +198,8 @@ host writing to the wrong memory.
   open until the VM restarts -- harmless on VirtualBox 7.2, but on hosts that
   allow only one clipboard client it would lock others out.  VBCLIP catches
   Ctrl-C and Ctrl-Break to avoid this.
-* Text and pictures only; files are not supported yet.  VBCLIP (DOS) is
-  text only.
+* Text, formatted text and pictures only; files are not supported yet.
+  VBCLIP (DOS) is plain text only.
 * VBCLIPW needs Windows 3.1 or later in 386 enhanced mode (standard mode
   should work but is untested).
 * When VBCLIP falls back to the Windows clipboard (hosts that allow only one
@@ -207,7 +218,8 @@ wmake vbclipw.exe     # just the Windows agent
 
 `tools/gencp.py` regenerates `src/cptab.c` from Python's code page tables.
 `tests/test_dib.py` tests the image converter natively (needs gcc and
-Pillow; ImageMagick adds more cases).
+Pillow; ImageMagick adds more cases).  `tests/test_rtf.py` tests the
+HTML/RTF converters (needs gcc and LibreOffice).
 `tools/mkdist.sh` builds the release zip.
 
 For shells that can't redirect standard error (DOSBox), build with
@@ -228,6 +240,7 @@ the official Guest Additions use.
 | `src/shcl.c`   | Shared Clipboard protocol: features, peek/get, read/write, cancel |
 | `src/xlat.c`   | Code page conversion |
 | `src/dib.c`    | Converts host images to bitmaps Windows 3.1 can use |
+| `src/rtf.c`    | Converts host HTML to RTF and Windows RTF to HTML |
 | `src/dosmem.c` | DOS memory blocks addressed by linear address |
 | `src/winclip.c` | The Windows clipboard from a DOS box (INT 2Fh/17xxh) |
 | `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |

@@ -34,7 +34,7 @@
 #define stderr stdout
 #endif
 
-#define VBPASTE_VERSION "1.3"
+#define VBPASTE_VERSION "1.4"
 
 #define DEFAULT_BUF_KB  8
 #define MAX_BUF_KB      48
