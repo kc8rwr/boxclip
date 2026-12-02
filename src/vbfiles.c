@@ -54,11 +54,25 @@ typedef struct {
 
 	unsigned long files, dirs, skipped, failed;
 	uint64_t bytes;
+	uint32_t data_ticks;                /* time spent moving file data */
 } rx_t;
 
 static uint32_t ticks(void)
 {
 	return *(volatile uint32_t __far *)MK_FP(0x40, 0x6C);
+}
+
+/* Prints " in 12.3 s (456 KB/s)" for a byte count and BIOS ticks. */
+static void print_rate(uint64_t bytes, uint32_t t)
+{
+	unsigned long tenths;
+
+	if (!bytes || !t) {
+		return;
+	}
+	tenths = (unsigned long)t * 100UL / 182UL;
+	printf(" in %lu.%lu s", tenths / 10, tenths % 10);
+	printf(" (%lu KB/s)", (unsigned long)(bytes / 1024) * 182UL / ((unsigned long)t * 10UL));
 }
 
 static int32_t err_out(const char *what, int32_t rc)
@@ -313,7 +327,7 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 	int32_t rc;
 	int fd, ok = 1;
 	unsigned written;
-	uint32_t got;
+	uint32_t got, t0;
 
 	rc = shcltx_obj_open(&x->s, x->ctx, x->path_lin, (uint32_t)far_strlen(x->path) + 1, &h);
 	if (rc < 0) {
@@ -325,6 +339,7 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 		shcltx_obj_close(&x->s, x->ctx, h);
 		return 0;
 	}
+	t0 = ticks();
 	for (;;) {
 		if (x->brk && *x->brk) {
 			ok = 0;
@@ -346,6 +361,7 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 		}
 		x->bytes += got;
 	}
+	x->data_ticks += ticks() - t0;
 	if (ok) {
 		set_time(fd, info);
 	}
@@ -666,6 +682,7 @@ done:
 		if (x.failed) {
 			printf(", %lu failed", x.failed);
 		}
+		print_rate(x.bytes, x.data_ticks);
 		putchar('\n');
 	}
 	if (x.failed && result == FILES_OK) {
@@ -733,6 +750,8 @@ typedef struct {
 
 	unsigned long files_sent;
 	uint64_t bytes_sent;
+	uint32_t first_read, last_read;     /* ticks of the first/last data read */
+	unsigned long reads;
 } tx_t;
 
 /* A DOS name (code page) as UTF-8. */
@@ -1302,6 +1321,10 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		}
 		t->bytes_sent += got;
 		rc = shcltx_obj_write(&t->s, ctx, h, t->data_lin, got);
+		if (!t->reads++) {
+			t->first_read = ticks();
+		}
+		t->last_read = ticks();
 		if (t->verbose) {
 			printf("    asked %lu, sent %u: %ld\n", (unsigned long)cb, got, (long)rc);
 		}
@@ -1346,7 +1369,7 @@ static int key_hit(volatile int *brk)
 int files_send(const vbfiles_opts_t *o, int argc, char **argv)
 {
 	static tx_t t;
-	uint32_t start, msg, cparms;
+	uint32_t start, last, msg, cparms;
 	int32_t rc;
 	int i, result = FILES_OK;
 	unsigned k;
@@ -1418,19 +1441,29 @@ int files_send(const vbfiles_opts_t *o, int argc, char **argv)
 		       "manager, then press a key here when it has finished.\n", t.nroots);
 	}
 
-	start = ticks();
+	start = last = ticks();
 	while (!key_hit(t.brk)) {
 		if (shcl_peek(&t.s, &msg, &cparms) < 0) {
-			vbox_idle();
+			/* Requests come back to back while the host is copying:
+			 * only yield the CPU once it has been quiet for a while. */
+			if (ticks() - last > 9) {
+				vbox_idle();
+			}
 			continue;
 		}
 		if (serve_msg(&t, msg, cparms, ticks() - start < 18)) {
 			break;
 		}
+		last = ticks();
 	}
 	close_all(&t);
 	if (!t.quiet) {
-		printf("%lu file(s) sent, %lu bytes\n", t.files_sent, (unsigned long)t.bytes_sent);
+		printf("%lu file(s) sent, %lu bytes", t.files_sent, (unsigned long)t.bytes_sent);
+		print_rate(t.bytes_sent, t.last_read - t.first_read);
+		putchar('\n');
+		if (t.verbose) {
+			printf("%lu data requests from the host\n", t.reads);
+		}
 	}
 
 out:

@@ -86,6 +86,8 @@ bool vbox_call_done(vbox_t *vb, int slot)
 	return (*flags & HGCM_REQ_DONE) != 0;
 }
 
+#define VBOX_SPIN 200000UL
+
 static int32_t run(vbox_t *vb, int slot)
 {
 	hgcm_hdr_t __far *h = vb->slot[slot];
@@ -95,8 +97,15 @@ static int32_t run(vbox_t *vb, int slot)
 		return h->hdr.rc;
 	}
 	if (h->hdr.rc == VINF_HGCM_ASYNC_EXECUTE) {
+		unsigned long spin = 0;
+
+		/* Most calls finish within microseconds.  Spin for a while before
+		 * yielding: under Windows, giving up the time slice can cost a
+		 * whole timer tick per call, which dominates bulk transfers. */
 		while (!vbox_call_done(vb, slot)) {
-			vbox_idle();
+			if (++spin > VBOX_SPIN) {
+				vbox_idle();
+			}
 		}
 	}
 	return h->result;
