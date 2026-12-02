@@ -358,6 +358,10 @@ static void report_windows_clipboard(void)
 	}
 	if (IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_BITMAP)) {
 		formats |= SHCL_FMT_BITMAP;
+	} else if (IsClipboardFormatAvailable(CF_METAFILEPICT) && !(formats & SHCL_FMT_UNICODETEXT)) {
+		/* A metafile alone is a drawing; next to text it is usually just
+		 * a picture of that text, which the host doesn't need. */
+		formats |= SHCL_FMT_BITMAP;
 	}
 	if (g_cf_rtf && IsClipboardFormatAvailable(g_cf_rtf)) {
 		formats |= SHCL_FMT_HTML;
@@ -417,8 +421,56 @@ static uint32_t guest_text(wbuf_t *b)
 	return units * 2;
 }
 
+/* A bitmap as a 24-bit packed DIB in b.  Returns the byte count, or 0. */
+static uint32_t dib_from_bitmap(HBITMAP hbm, HPALETTE hpal, wbuf_t *b)
+{
+	HPALETTE oldpal = 0;
+	BITMAP bm;
+	BITMAPINFOHEADER FAR *bih;
+	uint32_t stride, total;
+	HDC hdc;
+	int lines;
+
+	if (!GetObject(hbm, sizeof(bm), (LPSTR)&bm)) {
+		return 0;
+	}
+	/* 24 bits per pixel: no palette to get right, any display depth. */
+	stride = (((uint32_t)bm.bmWidth * 24 + 31) / 32) * 4;
+	total = sizeof(BITMAPINFOHEADER) + stride * (uint32_t)bm.bmHeight;
+	if (wbuf_alloc(b, total)) {
+		return 0;
+	}
+	bih = (BITMAPINFOHEADER FAR *)b->p;
+	bih->biSize = sizeof(BITMAPINFOHEADER);
+	bih->biWidth = bm.bmWidth;
+	bih->biHeight = bm.bmHeight;
+	bih->biPlanes = 1;
+	bih->biBitCount = 24;
+	bih->biCompression = BI_RGB;
+	bih->biSizeImage = stride * (uint32_t)bm.bmHeight;
+
+	hdc = GetDC(0);
+	if (hpal) {
+		oldpal = SelectPalette(hdc, hpal, FALSE);
+		RealizePalette(hdc);
+	}
+	lines = GetDIBits(hdc, hbm, 0, bm.bmHeight,
+	                  (void __far *)(b->p + sizeof(BITMAPINFOHEADER)),
+	                  (BITMAPINFO FAR *)bih, DIB_RGB_COLORS);
+	if (oldpal) {
+		SelectPalette(hdc, oldpal, FALSE);
+	}
+	ReleaseDC(0, hdc);
+	if (lines != bm.bmHeight) {
+		wbuf_free(b);
+		return 0;
+	}
+	return total;
+}
+
 /* An image for the host as a packed DIB (clipboard already open): CF_DIB as
- * it is, or CF_BITMAP converted with GetDIBits.  Returns the byte count. */
+ * it is, CF_BITMAP converted with GetDIBits, or a CF_METAFILEPICT drawn into
+ * a bitmap.  Returns the byte count. */
 static uint32_t guest_dib(wbuf_t *b)
 {
 	if (IsClipboardFormatAvailable(CF_DIB)) {
@@ -445,48 +497,71 @@ static uint32_t guest_dib(wbuf_t *b)
 		HBITMAP hbm = (HBITMAP)GetClipboardData(CF_BITMAP);
 		HPALETTE hpal = IsClipboardFormatAvailable(CF_PALETTE)
 		                ? (HPALETTE)GetClipboardData(CF_PALETTE) : 0;
-		HPALETTE oldpal = 0;
-		BITMAP bm;
-		BITMAPINFOHEADER FAR *bih;
-		uint32_t stride, total;
-		HDC hdc;
-		int lines;
 
-		if (!hbm || !GetObject(hbm, sizeof(bm), (LPSTR)&bm)) {
+		return hbm ? dib_from_bitmap(hbm, hpal, b) : 0;
+	}
+
+	if (IsClipboardFormatAvailable(CF_METAFILEPICT)) {
+		/* Only a metafile (WordPerfect graphics, drawings): draw it into
+		 * a bitmap, the way a program pasting it would. */
+		HGLOBAL h = GetClipboardData(CF_METAFILEPICT);
+		METAFILEPICT FAR *mp = h ? (METAFILEPICT FAR *)GlobalLock(h) : 0;
+		HDC hdc, mdc;
+		HBITMAP hbm, old;
+		RECT rc;
+		long w = 0, hgt = 0;
+		uint32_t n = 0;
+
+		if (!mp) {
 			return 0;
 		}
-		/* 24 bits per pixel: no palette to get right, any display depth. */
-		stride = (((uint32_t)bm.bmWidth * 24 + 31) / 32) * 4;
-		total = sizeof(BITMAPINFOHEADER) + stride * (uint32_t)bm.bmHeight;
-		if (wbuf_alloc(b, total)) {
-			return 0;
-		}
-		bih = (BITMAPINFOHEADER FAR *)b->p;
-		bih->biSize = sizeof(BITMAPINFOHEADER);
-		bih->biWidth = bm.bmWidth;
-		bih->biHeight = bm.bmHeight;
-		bih->biPlanes = 1;
-		bih->biBitCount = 24;
-		bih->biCompression = BI_RGB;
-		bih->biSizeImage = stride * (uint32_t)bm.bmHeight;
-
 		hdc = GetDC(0);
-		if (hpal) {
-			oldpal = SelectPalette(hdc, hpal, FALSE);
-			RealizePalette(hdc);
+		if ((mp->mm == MM_ANISOTROPIC || mp->mm == MM_ISOTROPIC) && mp->xExt > 0 && mp->yExt > 0) {
+			/* Suggested size in 0.01 mm. */
+			w = (long)mp->xExt * GetDeviceCaps(hdc, LOGPIXELSX) / 2540;
+			hgt = (long)mp->yExt * GetDeviceCaps(hdc, LOGPIXELSY) / 2540;
+		} else if (mp->mm == MM_TEXT && mp->xExt > 0 && mp->yExt > 0) {
+			w = mp->xExt;
+			hgt = mp->yExt;
+		} else if (mp->mm != MM_ANISOTROPIC && mp->mm != MM_ISOTROPIC && mp->xExt > 0 && mp->yExt > 0) {
+			/* Other fixed modes: extents in that mode's units; 0.01 mm is
+			 * close enough for MM_HIMETRIC, the usual one. */
+			w = (long)mp->xExt * GetDeviceCaps(hdc, LOGPIXELSX) / 2540;
+			hgt = (long)mp->yExt * GetDeviceCaps(hdc, LOGPIXELSY) / 2540;
 		}
-		lines = GetDIBits(hdc, hbm, 0, bm.bmHeight,
-		                  (void __far *)(b->p + sizeof(BITMAPINFOHEADER)),
-		                  (BITMAPINFO FAR *)bih, DIB_RGB_COLORS);
-		if (oldpal) {
-			SelectPalette(hdc, oldpal, FALSE);
+		if (w <= 0 || hgt <= 0) {
+			w = 320;                    /* no size given */
+			hgt = 240;
 		}
+		while (w > 1600 || hgt > 1600) {
+			w = w * 3 / 4;
+			hgt = hgt * 3 / 4;
+		}
+		if (w < 1) w = 1;
+		if (hgt < 1) hgt = 1;
+
+		mdc = CreateCompatibleDC(hdc);
+		hbm = CreateCompatibleBitmap(hdc, (int)w, (int)hgt);
+		if (mdc && hbm) {
+			old = (HBITMAP)SelectObject(mdc, hbm);
+			SetRect(&rc, 0, 0, (int)w, (int)hgt);
+			FillRect(mdc, &rc, (HBRUSH)GetStockObject(WHITE_BRUSH));
+			SaveDC(mdc);
+			SetMapMode(mdc, mp->mm);
+			if (mp->mm == MM_ANISOTROPIC || mp->mm == MM_ISOTROPIC) {
+				SetWindowExt(mdc, (int)w, (int)hgt);    /* the metafile usually sets its own */
+				SetViewportExt(mdc, (int)w, (int)hgt);
+			}
+			PlayMetaFile(mdc, mp->hMF);
+			RestoreDC(mdc, -1);
+			SelectObject(mdc, old);
+			n = dib_from_bitmap(hbm, 0, b);
+		}
+		if (hbm) DeleteObject(hbm);
+		if (mdc) DeleteDC(mdc);
 		ReleaseDC(0, hdc);
-		if (lines != bm.bmHeight) {
-			wbuf_free(b);
-			return 0;
-		}
-		return total;
+		GlobalUnlock(h);
+		return n;
 	}
 	return 0;
 }

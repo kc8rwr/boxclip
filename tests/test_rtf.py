@@ -6,7 +6,7 @@
 # Copyright (C) 2026 Leif Burrow
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-import os, random, re, subprocess, sys, tempfile
+import io, os, random, re, subprocess, sys, tempfile, zipfile
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,7 +68,7 @@ class Struct(HTMLParser):
 		super().__init__(convert_charrefs=True)
 		self.stack, self.runs, self.bad, self.paras = [], [], [], 0
 	def handle_starttag(self, tag, attrs):
-		if tag in ("br", "meta"):
+		if tag in ("br", "meta", "img"):
 			return
 		if tag == "p":
 			self.paras += 1
@@ -347,6 +347,48 @@ cb, _ = to_html(rc or b"")
 pcb = parse(cb or b"<p></p>")
 check("colour round trip", "color:#cc0000" in pcb.fmt("red")[1] and "color:#008000" in pcb.fmt("green")[1] and
       "color" not in (pcb.fmt("blk")[1] or "x") , cb)
+
+# Pictures inside RTF become data: images in the HTML.
+import base64
+from PIL import Image
+pim = Image.new("RGB", (40, 20), (0, 160, 0))
+pim.paste((255, 255, 0), (10, 5, 30, 15))
+bb = io.BytesIO(); pim.save(bb, "BMP"); p_dib = bb.getvalue()[14:]
+bb = io.BytesIO(); pim.save(bb, "PNG"); p_png = bb.getvalue()
+bb = io.BytesIO(); pim.convert("P").save(bb, "BMP"); p_dib8 = bb.getvalue()[14:]
+svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="10" y="10" width="180" height="80" fill="red"/></svg>'
+p_wmf = lo_convert(svg, "svg", "wmf")
+check("LibreOffice made a WMF", p_wmf is not None and p_wmf[:4] == bytes.fromhex("d7cdc69a"))
+p_wmf = (p_wmf or b"\0" * 64)[22:]
+def hx(d):
+	return "\n".join(d[i:i + 64].hex() for i in range(0, len(d), 64))
+prtf = (r"{\rtf1\ansi\deff0{\fonttbl{\f0\froman Times New Roman;}}"
+	r"\pard Text before {\pict\dibitmap0\picw40\pich20\picwgoal600\pichgoal300 " + hx(p_dib) + r"} middle "
+	r"{\pict\wmetafile8\picw5292\pich2646\picwgoal3000\pichgoal1500{\*\blipuid 0123456789abcdef}" + hx(p_wmf) + r"}"
+	r"\par {\*\shppict{\pict\pngblip\picw40\pich20\picwgoal1200\pichgoal600 " + hx(p_png) + r"}}"
+	r"{\nonshppict{\pict\wmetafile8 " + hx(p_wmf) + r"}}"
+	r" pal {\pict\dibitmap0\picw40\pich20\picscalex200\picscaley200 " + hx(p_dib8) + r"}"
+	r"\par {\object\objemb{\*\objclass Paint.Picture}{\*\objdata 0102030405}{\result {\pict\wmetafile8"
+	r"\picwgoal1000\pichgoal500 " + hx(p_wmf) + r"}}} {\pict\macpict 0102} after\par}")
+ph, err = to_html(prtf.encode())
+check("pictures convert", ph is not None, err)
+phs = (ph or b"").decode()
+imgs = re.findall(r'<img src="data:([^;]+);base64,([^"]+)"([^>]*)>', phs)
+check("picture count and types", [m for m, d, a2 in imgs] == ["image/bmp", "image/x-wmf", "image/png", "image/bmp", "image/x-wmf"],
+      [m for m, d, a2 in imgs])
+if len(imgs) == 5:
+	pd = [base64.b64decode(d) for m, d, a2 in imgs]
+	check("bmp file", pd[0][:2] == b"BM" and pd[0][14:] == p_dib and Image.open(io.BytesIO(pd[0])).size == (40, 20))
+	check("palette bmp", pd[3][14:] == p_dib8 and Image.open(io.BytesIO(pd[3])).convert("RGB").getpixel((15, 10)) == (255, 255, 0))
+	check("wmf gets placeable header", pd[1][:4] == bytes.fromhex("d7cdc69a") and pd[1][22:] == p_wmf)
+	check("png as is", pd[2] == p_png)
+	check("picture sizes", 'width="40" height="20"' in imgs[0][2] and 'width="200" height="100"' in imgs[1][2] and
+	      'width="80" height="40"' in imgs[2][2] and 'width="80" height="40"' in imgs[3][2], [a2 for m, d, a2 in imgs])
+	podt = lo_convert(ph, "html", "odt", "HTML (StarWriter)")
+	pics = [n for n in zipfile.ZipFile(io.BytesIO(podt)).namelist() if n.startswith("Pictures/")] if podt else []
+	check("LibreOffice imports the pictures", len(pics) == 5, pics)
+check("text around pictures", "Text before" in phs and "middle" in phs and "after" in phs and "0102" not in
+      re.sub(r'data:[^"]+', "", phs))
 
 # Our own RTF back to HTML keeps the formatting.
 back, err = to_html(rtf)

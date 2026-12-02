@@ -116,6 +116,8 @@ the way Guest Additions do on newer Windows:
   take that, Firefox doesn't (paste into GIMP first, or convert with
   `xclip -selection clipboard -t image/bmp -o | convert - png:- | xclip
   -selection clipboard -t image/png -i`).
+* A picture that a Windows program copies only as a metafile (drawings,
+  WordPerfect graphics) is drawn into a bitmap for the host.
 * Very large pictures can exceed what Windows 3.1 programs handle:
   Paintbrush clips a paste to its canvas and runs out of memory with huge
   canvases, and Write refuses very big pictures.
@@ -127,10 +129,15 @@ the way Guest Additions do on newer Windows:
   italic, underline (single and double), strike-through,
   superscript/subscript, small caps and all caps, font names and sizes,
   text and background colour, links, headings, paragraphs with their
-  indents, spacing and alignment, lists, and tables.  Images inside the
-  text don't: the host's HTML only has their web addresses.  Copy a
-  picture on its own (Firefox's "Copy Image") to paste it -- VBCLIPW then
-  offers just the picture, not an empty RTF.  Characters outside the
+  indents, spacing and alignment, lists, and tables.  Pictures inside
+  formatted text copied in Windows go along to the host as images in the
+  HTML (bitmaps and PNG/JPEG show everywhere; Windows metafiles, which
+  WordPerfect uses for its graphics, show in LibreOffice but not in
+  browsers or Thunderbird).  Going the other way, a mix of text and
+  pictures from Firefox pastes as the text only: the host's HTML has just
+  the pictures' web addresses.  Copy a picture on its own (Firefox's "Copy
+  Image") to paste it -- VBCLIPW then offers only the picture, not an
+  empty RTF.  Characters outside the
   Windows code page become "?".  VBCLIPW writes only RTF that Word 2/6-era
   programs know, so older programs drop what they can't show instead of
   misreading it (a link shows as its text, for example).  Firefox only puts

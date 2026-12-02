@@ -67,7 +67,9 @@ clipboard (WordPerfect for Windows, Word for Windows, Ami Pro) get bold,
 italic, underline, fonts, sizes, colours, links, headings, lists, tables,
 indents and so on from the host, which offers it as HTML (Firefox,
 LibreOffice and most Linux programs).  RTF copied in Windows reaches the
-host as HTML.  Images inside the text are dropped; plain text is always
+host as HTML, pictures included (Windows metafiles only show in
+LibreOffice).  A mix of text and pictures from Firefox pastes as text
+only; copy a picture on its own to paste it.  Plain text is always
 offered as well.  Write 3.1 pastes plain text.
 
 Start it from

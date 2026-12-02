@@ -2261,6 +2261,7 @@ typedef struct {
 	uint8_t skip;           /* destination whose text is ignored */
 	uint8_t uc;             /* bytes to skip after \u */
 	uint8_t in_fonttbl, in_colortbl, in_fldinst;
+	uint8_t in_object;      /* in an OLE \\object: only its \\result shows */
 	uint8_t size;           /* half points */
 	uint8_t sym;            /* 1 Symbol, 2 Wingdings-like font */
 	uint8_t intbl;          /* paragraph is in a table */
@@ -2732,7 +2733,7 @@ static const char *const skip_dests[] = {
 	"wgrffmtfilter", "fchars", "lchars", "private", "atnid", "atnauthor",
 	"annotation", "atrfstart", "atrfend", "comment", "doccomm", "operator",
 	"title", "subject", "author", "keywords", "falt", "panose", "fname",
-	"shp", "shpinst", "shppict", "do", "datafield", "formfield",
+	"shp", "shpinst", "do", "datafield", "formfield",
 	0
 };
 
@@ -2766,6 +2767,19 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 
 	/* Destinations: decided by the first word of a group. */
 	if (first_in_group) {
+		if (!strcmp(w, "shppict")) {
+			return;                     /* Word 97+: holds the picture */
+		}
+		if (!strcmp(w, "object")) {
+			r.skip = 1;                 /* OLE data; \\result has a picture */
+			r.in_object = 1;
+			return;
+		}
+		if (!strcmp(w, "result") && r.in_object) {
+			r.skip = 0;
+			r.in_object = 0;
+			return;
+		}
 		if (!strcmp(w, "fldinst")) {
 			r.in_fldinst = 1;
 			fld_n = 0;
@@ -2956,6 +2970,293 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 	/* Everything else is ignored. */
 }
 
+/* --- pictures ---
+ * A \\pict group becomes <img src="data:...">: PNG, JPEG and EMF as they
+ * are, a DIB with a BMP file header in front, a Windows metafile with a
+ * placeable header in front (so programs know its size).  Device-dependent
+ * bitmaps (\\wbitmap) and Mac pictures are dropped. */
+
+enum { PIC_NONE, PIC_PNG, PIC_JPEG, PIC_EMF, PIC_WMF, PIC_DIB };
+
+typedef struct {
+	int type;
+	long picw, pich, goalw, goalh, scalex, scaley;
+	uint32_t nbytes;
+	uint8_t head[64];               /* first bytes of the data */
+} pict_t;
+
+static pict_t pic;
+
+/* base64 output */
+static uint8_t b64_buf[3];
+static int b64_n;
+
+static void b64_put(uint8_t b)
+{
+	static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+	b64_buf[b64_n++] = b;
+	if (b64_n == 3) {
+		put(t[b64_buf[0] >> 2]);
+		put(t[((b64_buf[0] & 3) << 4) | (b64_buf[1] >> 4)]);
+		put(t[((b64_buf[1] & 15) << 2) | (b64_buf[2] >> 6)]);
+		put(t[b64_buf[2] & 63]);
+		b64_n = 0;
+	}
+}
+
+static void b64_flush(void)
+{
+	static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+	if (b64_n == 1) {
+		put(t[b64_buf[0] >> 2]);
+		put(t[(b64_buf[0] & 3) << 4]);
+		puts_("==");
+	} else if (b64_n == 2) {
+		put(t[b64_buf[0] >> 2]);
+		put(t[((b64_buf[0] & 3) << 4) | (b64_buf[1] >> 4)]);
+		put(t[(b64_buf[1] & 15) << 2]);
+		put('=');
+	}
+	b64_n = 0;
+}
+
+static void b64_word(unsigned v)
+{
+	b64_put((uint8_t)(v & 255));
+	b64_put((uint8_t)(v >> 8));
+}
+
+static void b64_dword(uint32_t v)
+{
+	b64_word((unsigned)(v & 0xFFFFU));
+	b64_word((unsigned)(v >> 16));
+}
+
+/* Reads a \\pict group from pos (just after "\\pict" and its delimiter) to
+ * its closing brace.  emit 0: fills pic; emit 1: writes the data as
+ * base64.  @returns the position after the closing brace. */
+static uint32_t scan_pict(const uint8_t H *in, uint32_t pos, uint32_t cb, int emit)
+{
+	int level = 1, half = -1;
+
+	while (pos < cb) {
+		uint8_t c = in[pos++];
+
+		if (c == '{') {
+			level++;
+		} else if (c == '}') {
+			if (--level == 0) {
+				break;
+			}
+		} else if (c == '\\') {
+			char w[16];
+			int n = 0, neg = 0, has = 0;
+			long p = 0;
+
+			if (pos < cb && !is_alpha(in[pos])) {
+				/* control symbol; \'hh is not picture data */
+				pos += (in[pos] == '\'' && pos + 3 <= cb) ? 3 : 1;
+				continue;
+			}
+			while (pos < cb && is_alpha(in[pos])) {
+				if (n < (int)sizeof(w) - 1) {
+					w[n++] = (char)in[pos];
+				}
+				pos++;
+			}
+			w[n] = '\0';
+			if (pos < cb && in[pos] == '-') {
+				neg = 1;
+				pos++;
+			}
+			while (pos < cb && is_digit(in[pos])) {
+				if (p < 100000000L) {
+					p = p * 10 + (in[pos] - '0');
+				}
+				pos++;
+				has = 1;
+			}
+			if (neg) {
+				p = -p;
+			}
+			if (pos < cb && in[pos] == ' ') {
+				pos++;
+			}
+			if (!strcmp(w, "bin") && has && p > 0) {
+				/* Raw binary data instead of hex. */
+				uint32_t k, len = (uint32_t)p > cb - pos ? cb - pos : (uint32_t)p;
+
+				for (k = 0; k < len && level == 1; k++) {
+					uint8_t b = in[pos + k];
+
+					if (emit) {
+						b64_put(b);
+					} else {
+						if (pic.nbytes < sizeof(pic.head)) {
+							pic.head[pic.nbytes] = b;
+						}
+						pic.nbytes++;
+					}
+				}
+				pos += len;
+				continue;
+			}
+			if (emit || level != 1) {
+				continue;
+			}
+			if (!strcmp(w, "pngblip")) pic.type = PIC_PNG;
+			else if (!strcmp(w, "jpegblip")) pic.type = PIC_JPEG;
+			else if (!strcmp(w, "emfblip")) pic.type = PIC_EMF;
+			else if (!strcmp(w, "wmetafile")) pic.type = PIC_WMF;
+			else if (!strcmp(w, "dibitmap")) pic.type = PIC_DIB;
+			else if (!strcmp(w, "picw")) pic.picw = p;
+			else if (!strcmp(w, "pich")) pic.pich = p;
+			else if (!strcmp(w, "picwgoal")) pic.goalw = p;
+			else if (!strcmp(w, "pichgoal")) pic.goalh = p;
+			else if (!strcmp(w, "picscalex")) pic.scalex = p;
+			else if (!strcmp(w, "picscaley")) pic.scaley = p;
+		} else if (level == 1 && hex_val(c) >= 0) {
+			if (half < 0) {
+				half = hex_val(c);
+			} else {
+				uint8_t b = (uint8_t)(half * 16 + hex_val(c));
+
+				half = -1;
+				if (emit) {
+					b64_put(b);
+				} else {
+					if (pic.nbytes < sizeof(pic.head)) {
+						pic.head[pic.nbytes] = b;
+					}
+					pic.nbytes++;
+				}
+			}
+		}
+	}
+	return pos;
+}
+
+static uint32_t le32(const uint8_t *p)
+{
+	return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* Writes the picture of the \\pict group at pos; returns the position after
+ * the group. */
+static uint32_t do_pict(const uint8_t H *in, uint32_t pos, uint32_t cb)
+{
+	uint32_t end;
+	long tw_w = 0, tw_h = 0;
+	const char *mime = 0;
+
+	memset(&pic, 0, sizeof(pic));
+	pic.scalex = pic.scaley = 100;
+	end = scan_pict(in, pos, cb, 0);
+	if (r.skip || r.in_fonttbl || r.in_colortbl || r.in_fldinst || !pic.nbytes) {
+		return end;
+	}
+
+	/* Displayed size in twips. */
+	if (pic.goalw > 0 && pic.goalh > 0) {
+		tw_w = pic.goalw;
+		tw_h = pic.goalh;
+	} else if (pic.type == PIC_WMF || pic.type == PIC_EMF) {
+		tw_w = pic.picw * 1440 / 2540;      /* picw is in 0.01 mm */
+		tw_h = pic.pich * 1440 / 2540;
+	} else {
+		tw_w = pic.picw * 15;               /* pixels */
+		tw_h = pic.pich * 15;
+	}
+	tw_w = tw_w * pic.scalex / 100;
+	tw_h = tw_h * pic.scaley / 100;
+
+	switch (pic.type) {
+	case PIC_PNG: mime = "image/png"; break;
+	case PIC_JPEG: mime = "image/jpeg"; break;
+	case PIC_EMF: mime = "image/x-emf"; break;
+	case PIC_WMF: mime = "image/x-wmf"; break;
+	case PIC_DIB:
+		if (pic.nbytes >= 40 && le32(pic.head) >= 12 && le32(pic.head) <= 124) {
+			mime = "image/bmp";
+		}
+		break;
+	}
+	if (!mime) {
+		return end;
+	}
+
+	open_para();
+	sync_inline();
+	puts_("<img src=\"data:");
+	puts_(mime);
+	puts_(";base64,");
+	b64_n = 0;
+	if (pic.type == PIC_DIB) {
+		/* BITMAPFILEHEADER: "BM", file size, 0, offset of the bits. */
+		uint32_t hs = le32(pic.head), colors = 0, off;
+		unsigned bpp = pic.head[14] | (pic.head[15] << 8);
+
+		if (hs >= 40) {
+			colors = le32(pic.head + 32);
+			if (!colors && bpp <= 8) {
+				colors = 1UL << bpp;
+			}
+			if (le32(pic.head + 16) == 3 && hs == 40) {
+				colors = 3;             /* BI_BITFIELDS masks */
+			}
+			off = 14 + hs + colors * 4;
+		} else {
+			bpp = pic.head[10] | (pic.head[11] << 8);   /* BITMAPCOREHEADER */
+			off = 14 + hs + (bpp <= 8 ? (1UL << bpp) * 3 : 0);
+		}
+		b64_put('B');
+		b64_put('M');
+		b64_dword(14 + pic.nbytes);
+		b64_dword(0);
+		b64_dword(off);
+	} else if (pic.type == PIC_WMF) {
+		/* Placeable metafile header, so the size is known. */
+		unsigned inch = 1440, w = 1440, h = 1440, sum, k;
+		unsigned words[10];
+
+		if (tw_w > 0 && tw_h > 0) {
+			while (tw_w > 32000 || tw_h > 32000) {
+				tw_w /= 2;
+				tw_h /= 2;
+				inch /= 2;
+			}
+			w = (unsigned)tw_w;
+			h = (unsigned)tw_h;
+		}
+		words[0] = 0xCDD7; words[1] = 0x9AC6;   /* key */
+		words[2] = 0;                           /* handle */
+		words[3] = 0; words[4] = 0;             /* left, top */
+		words[5] = w; words[6] = h;             /* right, bottom */
+		words[7] = inch;
+		words[8] = 0; words[9] = 0;             /* reserved */
+		for (sum = 0, k = 0; k < 10; k++) {
+			sum ^= words[k];
+			b64_word(words[k]);
+		}
+		b64_word(sum);
+	}
+	scan_pict(in, pos, cb, 1);
+	b64_flush();
+	put('"');
+	if (tw_w > 0 && tw_h > 0) {
+		puts_(" width=\"");
+		put_num(tw_w / 15 ? tw_w / 15 : 1);
+		puts_("\" height=\"");
+		put_num(tw_h / 15 ? tw_h / 15 : 1);
+		put('"');
+	}
+	puts_(" alt=\"\">");
+	h_last_space = 0;
+	return end;
+}
+
 uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uint16_t *hi)
 {
 	uint32_t pos = 0;
@@ -3122,6 +3423,21 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 			if (skip_bytes && strcmp(w, "u")) {
 				skip_bytes--;
 				first_in_group = 0;
+				continue;
+			}
+			if (first_in_group && !strcmp(w, "pict")) {
+				/* The whole picture group, including its closing brace. */
+				pos = do_pict(in, pos, cb);
+				if (rover) {
+					rover--;
+				} else if (rdepth) {
+					r = rs[--rdepth];
+				}
+				first_in_group = 0;
+				starred = 0;
+				if (rdepth == 0 && !rover) {
+					break;
+				}
 				continue;
 			}
 			ctrl_word(w, has_param, p, first_in_group, starred);
