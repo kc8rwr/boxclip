@@ -8,6 +8,17 @@
  *   INSTALL /D:C:\DIR  install into C:\DIR
  *   INSTALL /U         uninstall (run the INSTALL.EXE in the install folder)
  *
+ * The release INSTALL.EXE carries the files it installs, appended after the
+ * program by tools/mkinst.py (DOS loads only the program part of an EXE):
+ *
+ *   for each file:  name[13] (NUL-padded), size (uint32 LE), data
+ *   then:           "BOXPAK1" NUL, count (uint32 LE), offset of the first
+ *                   file (uint32 LE)
+ *
+ * Without that payload (a development build) it copies the files from its
+ * own folder instead.  The INSTALL.EXE it leaves in the install folder is
+ * the program part only -- enough to uninstall.
+ *
  * Copies the programs and docs, then (each one asked first):
  *   - adds the folder to the PATH in AUTOEXEC.BAT,
  *   - loads BOXPASTE from AUTOEXEC.BAT,
@@ -42,6 +53,125 @@ static const char *const g_files[] = {
 static int g_yes;                       /* /Y: take every default */
 static char g_dest[MAX_PATH];
 static char g_src[MAX_PATH];
+static char g_self[MAX_PATH];           /* this INSTALL.EXE */
+
+static void join(char *out, const char *dir, const char *name);
+static int exists(const char *path);
+static int copy_file(const char *from, const char *to);
+
+/* Files carried inside INSTALL.EXE. */
+#define PAK_MAGIC   "BOXPAK1"
+#define MAX_PAK     16
+static struct {
+	char name[13];
+	long off, size;
+} g_pak[MAX_PAK];
+static int g_npak;
+static long g_pak_start;                /* where the program part ends */
+
+static void read_payload(void)
+{
+	FILE *f = fopen(g_self, "rb");
+	unsigned char t[16];
+	long count, pos;
+	int i;
+
+	if (!f) {
+		return;
+	}
+	if (fseek(f, -16L, SEEK_END) != 0 || fread(t, 1, 16, f) != 16 ||
+	    memcmp(t, PAK_MAGIC, 8) != 0) {
+		fclose(f);
+		return;
+	}
+	count = t[8] | (long)t[9] << 8 | (long)t[10] << 16 | (long)t[11] << 24;
+	pos = t[12] | (long)t[13] << 8 | (long)t[14] << 16 | (long)t[15] << 24;
+	if (count < 1 || count > MAX_PAK) {
+		fclose(f);
+		return;
+	}
+	g_pak_start = pos;
+	for (i = 0; i < (int)count; i++) {
+		unsigned char h[17];
+
+		if (fseek(f, pos, SEEK_SET) != 0 || fread(h, 1, 17, f) != 17) {
+			g_npak = 0;
+			break;
+		}
+		memcpy(g_pak[i].name, h, 12);
+		g_pak[i].name[12] = '\0';
+		g_pak[i].size = h[13] | (long)h[14] << 8 | (long)h[15] << 16 | (long)h[16] << 24;
+		g_pak[i].off = pos + 17;
+		pos = g_pak[i].off + g_pak[i].size;
+		g_npak = i + 1;
+	}
+	fclose(f);
+}
+
+/* Writes size bytes of this INSTALL.EXE, from off, to a new file. */
+static int extract(long off, long size, const char *to)
+{
+	static char buf[8192];
+	FILE *in = fopen(g_self, "rb"), *out;
+	int ok = 1;
+
+	if (!in) {
+		return -1;
+	}
+	_dos_setfileattr(to, _A_NORMAL);
+	out = fopen(to, "wb");
+	if (!out || fseek(in, off, SEEK_SET) != 0) {
+		fclose(in);
+		if (out) {
+			fclose(out);
+		}
+		return -1;
+	}
+	while (size > 0) {
+		size_t n = size > (long)sizeof(buf) ? sizeof(buf) : (size_t)size;
+
+		if (fread(buf, 1, n, in) != n || fwrite(buf, 1, n, out) != n) {
+			ok = 0;
+			break;
+		}
+		size -= (long)n;
+	}
+	fclose(in);
+	if (fclose(out) != 0) {
+		ok = 0;
+	}
+	if (!ok) {
+		remove(to);
+	}
+	return ok ? 0 : -1;
+}
+
+/* Installs one file: from the payload, else from INSTALL.EXE's folder. */
+static int put_file(const char *name, const char *to, int *missing)
+{
+	char from[MAX_PATH];
+	int i;
+
+	*missing = 0;
+	if (g_npak) {
+		if (!strcmp(name, "INSTALL.EXE")) {
+			return extract(0, g_pak_start, to);     /* the program part */
+		}
+		for (i = 0; i < g_npak; i++) {
+			if (!stricmp(g_pak[i].name, name)) {
+				return extract(g_pak[i].off, g_pak[i].size, to);
+			}
+		}
+		*missing = 1;
+		return -1;
+	}
+	join(from, g_src, name);
+	if (!exists(from)) {
+		*missing = 1;
+		return -1;
+	}
+	return copy_file(from, to);
+}
 
 /* ------------------------------------------------------------- helpers */
 
@@ -781,7 +911,7 @@ static int edit_winini(const char *windir, int add)
 
 static int install(void)
 {
-	char from[MAX_PATH], to[MAX_PATH], windir[MAX_PATH];
+	char to[MAX_PATH], windir[MAX_PATH];
 	int i, reboot = 0, same;
 
 	if (!g_dest[0]) {
@@ -796,27 +926,32 @@ static int install(void)
 		}
 	}
 
-	/* 1. Files. */
+	/* 1. Files: from the payload, or copied from this folder. */
 	same = !strcmp(g_src, g_dest);
-	if (!same) {
+	if (!same || g_npak) {
 		if (make_dirs(g_dest) != 0) {
 			printf("Couldn't create %s.\n", g_dest);
 			return 1;
 		}
-		printf("Copying to %s:", g_dest);
+		printf("%s to %s:", g_npak ? "Installing" : "Copying", g_dest);
 		for (i = 0; g_files[i]; i++) {
-			join(from, g_src, g_files[i]);
-			join(to, g_dest, g_files[i]);
-			if (!exists(from)) {
-				printf("\n%s is missing from %s.\n", g_files[i], g_src);
-				return 1;
+			int missing;
+
+			if (same && !strcmp(g_files[i], "INSTALL.EXE")) {
+				continue;               /* that's us, running */
 			}
-			if (copy_file(from, to) != 0) {
-				printf("\nCouldn't copy %s to %s", g_files[i], g_dest);
-				if (!strcmp(g_files[i], "BOXCLIPW.EXE")) {
-					printf(" (is it running? Close Windows first)");
+			join(to, g_dest, g_files[i]);
+			if (put_file(g_files[i], to, &missing) != 0) {
+				if (missing) {
+					printf("\n%s is missing from %s.\n", g_files[i],
+					       g_npak ? "this INSTALL.EXE" : g_src);
+				} else {
+					printf("\nCouldn't write %s to %s", g_files[i], g_dest);
+					if (!strcmp(g_files[i], "BOXCLIPW.EXE")) {
+						printf(" (is it running? Close Windows first)");
+					}
+					puts(".");
 				}
-				puts(".");
 				return 1;
 			}
 			printf(" %s", g_files[i]);
@@ -918,8 +1053,10 @@ int main(int argc, char **argv)
 	printf("BOXCLIP %s setup -- VirtualBox clipboard for DOS and Windows 3.x\n\n", VERSION);
 
 	/* Where this INSTALL.EXE and the files to copy are. */
-	_fullpath(g_src, argv[0], sizeof(g_src));
+	_fullpath(g_self, argv[0], sizeof(g_self));
+	strcpy(g_src, g_self);
 	norm_path(g_src);
+	read_payload();
 	slash = strrchr(g_src, '\\');
 	if (slash) {
 		*(slash == g_src + 2 ? slash + 1 : slash) = '\0';

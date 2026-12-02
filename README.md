@@ -28,8 +28,9 @@ DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
 
 ## Installing
 
-Unzip the release anywhere in the VM (a floppy image or ISO is the easiest
-way to get it in), then run `INSTALL` from plain DOS -- not from Windows:
+`INSTALL.EXE` carries all the programs and docs, so it is the only file
+you need to get into the VM (on a floppy image, an ISO, or however you
+move files).  Run it from plain DOS -- not from Windows:
 
 ```
 A:\>INSTALL
@@ -50,7 +51,8 @@ the first time a file is changed the original is kept as `AUTOEXEC.BXK` /
 /D:C:\TOOLS\BOXCLIP` picks the folder, and `INSTALL /U` -- run from the
 install folder -- takes it all out again.  Restart afterwards.
 
-Installing by hand is just as easy: copy the `.EXE` files somewhere, add
+The release zip also has the programs as separate files.  Installing by
+hand is just as easy: copy the `.EXE` files somewhere, add
 `BOXPASTE` to `AUTOEXEC.BAT` and `BOXCLIPW.EXE` to `load=` in `WIN.INI` if you
 want them.
 
@@ -404,7 +406,8 @@ Pillow; ImageMagick adds more cases).  `tests/test_rtf.py` tests the
 HTML/RTF converters (needs gcc and LibreOffice).  `tests/test_translit.c`
 tests the character conversion (build commands at its top).
 `tools/mkicon.py` draws BOXCLIPW's icon.  `tools/mkdist.sh` builds the
-release zip.
+release zip, using `tools/mkinst.py` to pack the programs into its
+INSTALL.EXE.
 
 For shells that can't redirect standard error (DOSBox), build with
 `-dBOXCLIP_MSG_STDOUT` to send status messages to standard output.
