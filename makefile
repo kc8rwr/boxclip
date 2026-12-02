@@ -12,7 +12,7 @@ LD = wlink
 # anyway, and the VMMDev request port takes a 32-bit OUT).
 CFLAGS = -bt=dos -ms -3 -os -s -zq -wx -we -fpi87 -i=src
 
-OBJS = vbclip.obj shcl.obj vbox.obj xlat.obj cptab.obj
+OBJS = vbclip.obj shcl.obj vbox.obj xlat.obj xms.obj cptab.obj
 
 .c: src
 

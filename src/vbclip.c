@@ -23,6 +23,7 @@
 
 #include "shcl.h"
 #include "xlat.h"
+#include "xms.h"
 
 /* Test builds for shells without 2> (e.g. DOSBox): send messages to stdout. */
 #ifdef VBCLIP_MSG_STDOUT
@@ -30,7 +31,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "0.5"
+#define VBCLIP_VERSION "0.6"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -39,6 +40,16 @@
 static const uint16_t *g_cp;
 static uint16_t g_cpnum;
 static int g_quiet;
+
+/* Ctrl-C / Ctrl-Break must not kill us while connected: the host would keep
+ * our connection open and refuse every later clipboard client until reboot. */
+static volatile int g_break;
+
+static void on_break(int sig)
+{
+	g_break = 1;
+	signal(sig, on_break);
+}
 
 static void say(const char *msg)
 {
@@ -134,11 +145,169 @@ static void out_byte(char c)
 	g_out[g_outlen++] = c;
 }
 
+/* UTF-16 to code page, fed one chunk at a time. */
+typedef struct {
+	uint16_t prev;
+	int      skip_low;              /* next unit is the low half of a pair */
+	int      done;                  /* saw the terminating NUL */
+} u16out_t;
+
+static void emit_units(u16out_t *st, const uint16_t __far *p, unsigned n)
+{
+	unsigned i;
+
+	for (i = 0; i < n && !st->done; i++) {
+		uint16_t u = p[i];
+
+		if (st->skip_low) {
+			st->skip_low = 0;
+			if (u >= 0xDC00 && u <= 0xDFFF) {
+				continue;
+			}
+		}
+		if (u == 0) {
+			st->done = 1;               /* terminating NUL */
+			break;
+		}
+		if (u >= 0xD800 && u <= 0xDBFF) {
+			out_byte('?');              /* astral plane character */
+			st->skip_low = 1;
+			st->prev = u;
+			continue;
+		}
+		if (u == 0x0A && st->prev != 0x0D) {
+			out_byte('\r');             /* Unix line endings -> DOS */
+		}
+		out_byte((char)uni_to_cp(g_cp, u));
+		st->prev = u;
+	}
+}
+
+/* Reads host text into conventional memory (phys == 0) or into a physically
+ * addressed buffer, retrying while the host reports it is busy. */
+static int32_t read_text(shcl_t *s, uint32_t lin, uint32_t phys, uint32_t cb, uint32_t *needed)
+{
+	uint32_t start = bios_ticks();
+	int32_t rc;
+
+	/* A Linux host turns reads away with VERR_TRY_AGAIN while its X11 side
+	 * is still busy -- typically right after we connect. */
+	for (;;) {
+		rc = phys ? shcl_read_phys(s, SHCL_FMT_UNICODETEXT, phys, cb, needed)
+		          : shcl_read(s, SHCL_FMT_UNICODETEXT, lin, cb, needed);
+		if (rc != VERR_TRY_AGAIN || bios_ticks() - start > BUSY_RETRY_TICKS) {
+			return rc;
+		}
+		pause_ticks(2);
+	}
+}
+
+static void too_big(uint32_t cb, const char *why)
+{
+	fprintf(stderr,
+	        "VBCLIP: host clipboard text is too big for DOS memory\n"
+	        "        (about %lu characters; up to about %lu fit here)\n",
+	        (unsigned long)(cb / 2), (unsigned long)(dos_maxfree() / 2));
+	if (why) {
+		fprintf(stderr, "        Big pastes use XMS, but not here: %s.\n", why);
+	}
+}
+
+static int report_read_error(int32_t rc, uint32_t needed)
+{
+	if (rc < 0 && rc != VERR_NO_DATA && rc != VERR_SHCLPB_NO_DATA) {
+		fail("reading the host clipboard", rc);
+		return EXIT_ERROR;
+	}
+	if (rc == VINF_BUFFER_OVERFLOW) {
+		fputs("VBCLIP: host clipboard kept changing size; try again\n", stderr);
+		return EXIT_ERROR;
+	}
+	(void)needed;
+	say("VBCLIP: the host clipboard has no text\n");
+	return EXIT_NOTEXT;
+}
+
+/* Text too big for conventional memory: have the host write it into a
+ * locked XMS block by physical address, then convert it in chunks. */
+static int paste_via_xms(shcl_t *s, uint32_t cb)
+{
+	const char *why = xms_unusable_reason();
+	uint16_t handle = 0;
+	uint32_t phys = 0, needed = 0, chunk, off, units;
+	u16out_t st;
+	int32_t rc = 0;
+	int tries;
+
+	if (why) {
+		shcl_close(s);
+		too_big(cb, why);
+		return EXIT_ERROR;
+	}
+
+	for (tries = 0; tries < 3; tries++) {
+		if (cb > 0xFFFFUL * 1024UL) {
+			shcl_close(s);
+			too_big(cb, "more than 64 MB");
+			return EXIT_ERROR;
+		}
+		if (xms_alloc_locked(cb, &handle, &phys)) {
+			uint32_t avail = xms_largest_free();
+
+			shcl_close(s);
+			fprintf(stderr,
+			        "VBCLIP: not enough free XMS for the host clipboard text\n"
+			        "        (need %lu KB, largest free block %lu KB)\n",
+			        (unsigned long)((cb + 1023) / 1024), (unsigned long)(avail / 1024));
+			return EXIT_ERROR;
+		}
+		rc = read_text(s, 0, phys, cb, &needed);
+		if (rc != VINF_BUFFER_OVERFLOW) {
+			break;
+		}
+		xms_release(handle);            /* it grew; try again with the new size */
+		handle = 0;
+		cb = needed + 2;
+	}
+	shcl_close(s);
+
+	if (rc < 0 || rc == VINF_BUFFER_OVERFLOW || needed < 2) {
+		if (handle) {
+			xms_release(handle);
+		}
+		return report_read_error(rc, needed);
+	}
+
+	chunk = dos_alloc(16384);
+	if (!chunk) {
+		xms_release(handle);
+		fputs("VBCLIP: not enough memory\n", stderr);
+		return EXIT_ERROR;
+	}
+
+	memset(&st, 0, sizeof(st));
+	units = needed / 2;
+	for (off = 0; off < units && !st.done && !g_break; ) {
+		unsigned n = (units - off > 8192) ? 8192 : (unsigned)(units - off);
+
+		if (xms_copy_down(handle, off * 2, lin_ptr(chunk), (uint32_t)n * 2)) {
+			fputs("VBCLIP: XMS copy failed\n", stderr);
+			break;
+		}
+		emit_units(&st, (const uint16_t __far *)lin_ptr(chunk), n);
+		off += n;
+	}
+	out_flush();
+	dos_free(chunk);
+	xms_release(handle);
+	return EXIT_OK;
+}
+
 static int do_paste(void)
 {
 	shcl_t s;
-	uint32_t buf = 0, cb = 4096, needed = 0, i, units;
-	uint16_t prev = 0;
+	uint32_t buf = 0, cb = 4096, needed = 0;
+	u16out_t st;
 	int32_t rc = 0;
 	int tries;
 
@@ -190,70 +359,42 @@ static int do_paste(void)
 		}
 	}
 
+	/* Start small; the host tells us the real size if it doesn't fit.  The
+	 * host hands over the whole clipboard at once, as UTF-16. */
 	for (tries = 0; tries < 3; tries++) {
 		buf = dos_alloc(cb);
 		if (!buf) {
-			/* The host only hands over the whole clipboard at once, and it
-			 * arrives as UTF-16, so it needs twice its length in characters. */
-			fprintf(stderr,
-			        "VBCLIP: host clipboard text is too big for DOS memory\n"
-			        "        (about %lu characters; this session can paste up to about %lu)\n",
-			        (unsigned long)(cb / 2), (unsigned long)(dos_maxfree() / 2));
-			shcl_close(&s);
-			return EXIT_ERROR;
+			return paste_via_xms(&s, cb);
 		}
-		/* A Linux host turns reads away with VERR_TRY_AGAIN while its X11
-		 * side is still busy -- typically right after we connect, when it
-		 * is syncing its own clipboard state. */
-		{
-			uint32_t start = bios_ticks();
-
-			for (;;) {
-				rc = shcl_read(&s, SHCL_FMT_UNICODETEXT, buf, cb, &needed);
-				if (rc != VERR_TRY_AGAIN || bios_ticks() - start > BUSY_RETRY_TICKS) {
-					break;
-				}
-				pause_ticks(2);
-			}
-		}
+		rc = read_text(&s, buf, 0, cb, &needed);
 		if (rc != VINF_BUFFER_OVERFLOW) {
 			break;
 		}
-		/* Host told us the real size; try again with that much room. */
 		dos_free(buf);
 		buf = 0;
 		cb = needed + 2;
+		/* Keep a little conventional memory spare for DOS and our output. */
+		if (cb + 2048 > dos_maxfree()) {
+			return paste_via_xms(&s, cb);
+		}
 	}
 	shcl_close(&s);
 
 	if (rc < 0 || rc == VINF_BUFFER_OVERFLOW || needed < 2) {
 		dos_free(buf);
-		if (rc < 0 && rc != VERR_NO_DATA && rc != VERR_SHCLPB_NO_DATA) {
-			fail("reading the host clipboard", rc);
-			return EXIT_ERROR;
-		}
-		say("VBCLIP: the host clipboard has no text\n");
-		return EXIT_NOTEXT;
+		return report_read_error(rc, needed);
 	}
 
-	units = needed / 2;
-	for (i = 0; i < units; i++) {
-		uint16_t u = *(uint16_t __far *)lin_ptr(buf + i * 2);
+	memset(&st, 0, sizeof(st));
+	{
+		uint32_t units = needed / 2, off;
 
-		if (u == 0) {
-			break;                      /* terminating NUL */
+		for (off = 0; off < units && !st.done && !g_break; ) {
+			unsigned n = (units - off > 8192) ? 8192 : (unsigned)(units - off);
+
+			emit_units(&st, (const uint16_t __far *)lin_ptr(buf + off * 2), n);
+			off += n;
 		}
-		if (u >= 0xD800 && u <= 0xDBFF) {
-			out_byte('?');              /* astral plane character */
-			i++;                        /* skip the low surrogate */
-			prev = u;
-			continue;
-		}
-		if (u == 0x0A && prev != 0x0D) {
-			out_byte('\r');             /* Unix line endings -> DOS */
-		}
-		out_byte((char)uni_to_cp(g_cp, u));
-		prev = u;
 	}
 	out_flush();
 	dos_free(buf);
@@ -282,16 +423,6 @@ static void drain_stale(shcl_t *s)
 			return;
 		}
 	}
-}
-
-/* Ctrl-C / Ctrl-Break must not kill us while connected: the host would keep
- * our connection open and refuse every later clipboard client until reboot. */
-static volatile int g_break;
-
-static void on_break(int sig)
-{
-	g_break = 1;
-	signal(sig, on_break);
 }
 
 static int key_pressed(void)

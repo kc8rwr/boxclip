@@ -62,6 +62,10 @@ int32_t shcl_report_formats(shcl_t *s, uint32_t formats);
  *  than cb the call returns VINF_BUFFER_OVERFLOW and nothing was copied. */
 int32_t shcl_read(shcl_t *s, uint32_t format, uint32_t lin, uint32_t cb, uint32_t *needed);
 
+/** Like shcl_read, but into a physically contiguous buffer outside
+ *  conventional memory (e.g. a locked XMS block), given by physical address. */
+int32_t shcl_read_phys(shcl_t *s, uint32_t format, uint32_t phys, uint32_t cb, uint32_t *needed);
+
 /** Answers a host data request (uses the context ID from shcl_get_read_data). */
 int32_t shcl_write(shcl_t *s, uint32_t format, uint32_t lin, uint32_t cb);
 

@@ -42,6 +42,18 @@ turns Unix line endings into CR LF on paste, and maps common typographic
 characters (curly quotes, dashes, non-breaking spaces) to plain ASCII.
 Characters with no equivalent become `?`.
 
+## Big pastes
+
+The host hands over its whole clipboard at once, as UTF-16 (two bytes per
+character), so a paste needs twice its length in free memory.  Up to a few
+hundred thousand characters fit in conventional memory.  Anything bigger
+goes into an XMS block (HIMEM.SYS) that the host writes to by physical
+address, then gets converted in chunks -- limited by free XMS (up to 64 MB).
+
+That only works in plain DOS.  Windows, OS/2, NT and DESQview virtualize XMS,
+so the physical address isn't trustworthy there; VBCLIP detects them and
+reports the paste as too big instead.
+
 ## Known limits
 
 * VirtualBox allows **one** shared-clipboard client per VM.  While VBCLIP
@@ -70,6 +82,7 @@ wmake
 | `src/vbox.c`   | Transport: find the PCI device, lock request slots, submit calls (sync and async) |
 | `src/shcl.c`   | Shared Clipboard protocol: features, peek/get, read/write, cancel |
 | `src/xlat.c`   | DOS memory blocks and code page conversion |
+| `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |
 | `src/vbclip.c` | The command-line tool |
 
 The transport and protocol layers don't depend on DOS specifics beyond the

@@ -147,6 +147,34 @@ int32_t shcl_read(shcl_t *s, uint32_t format, uint32_t lin, uint32_t cb, uint32_
 	return rc;
 }
 
+int32_t shcl_read_phys(shcl_t *s, uint32_t format, uint32_t phys, uint32_t cb, uint32_t *needed)
+{
+	hgcm_call_t __far *c;
+	hgcm_pagelist_t __far *pl;
+	const unsigned off = HGCM_CALL_SIZE(3);
+	int32_t rc;
+
+	c = vbox_call_init(&s->vb, VBOX_SLOT_CALL, s->client, FN_DATA_READ, 3);
+	parm_u32(c, 0, format);
+	/* For page lists the two dwords are "size" and "offset of the page
+	 * list info within this request". */
+	parm_buf(c, 1, HGCM_PARM_CONTIG_PAGELIST, off, cb);
+	parm_u32(c, 2, 0);
+
+	pl = (hgcm_pagelist_t __far *)((uint8_t __far *)c + off);
+	pl->flags = HGCM_F_PARM_DIRECTION_FROM_HOST;
+	pl->offFirstPage = (uint16_t)(phys & 0xFFF);
+	pl->cPages = 1;
+	pl->page = phys & ~0xFFFUL;
+	c->hdr.hdr.size = off + sizeof(*pl);
+
+	rc = vbox_call(&s->vb, VBOX_SLOT_CALL);
+	if (rc >= 0) {
+		*needed = parm_get_u32(c, 2);
+	}
+	return rc;
+}
+
 int32_t shcl_write(shcl_t *s, uint32_t format, uint32_t lin, uint32_t cb)
 {
 	hgcm_call_t __far *c;

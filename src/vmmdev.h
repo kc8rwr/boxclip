@@ -34,6 +34,10 @@
 #define HGCM_PARM_LINADDR           4
 #define HGCM_PARM_LINADDR_IN        5   /* guest -> host */
 #define HGCM_PARM_LINADDR_OUT       6   /* host -> guest */
+#define HGCM_PARM_CONTIG_PAGELIST   12  /* physically contiguous buffer */
+
+#define HGCM_F_PARM_DIRECTION_TO_HOST   0x1UL
+#define HGCM_F_PARM_DIRECTION_FROM_HOST 0x2UL
 
 #define HGCM_REQ_DONE               0x00000001UL
 
@@ -108,6 +112,15 @@ typedef struct {
 	hgcm_parm_t parms[1];       /* really cParms entries */
 } hgcm_call_t;                  /* 44 bytes + 12 per parameter */
 
+/* Follows the parameters inside the request; a parameter of type
+ * HGCM_PARM_CONTIG_PAGELIST points at it by offset from the request start. */
+typedef struct {
+	uint32_t flags;             /* HGCM_F_PARM_DIRECTION_* */
+	uint16_t offFirstPage;      /* offset of the data within the first page */
+	uint16_t cPages;            /* 1 for a contiguous list */
+	uint64_t page;              /* physical address of the first page */
+} hgcm_pagelist_t;              /* 16 bytes */
+
 #pragma pack(pop)
 
 #define HGCM_CALL_SIZE(n) (44u + 12u * (unsigned)(n))
@@ -121,5 +134,6 @@ VMMDEV_CHECK(chk_connect,    sizeof(hgcm_connect_t) == 168);
 VMMDEV_CHECK(chk_disconnect, sizeof(hgcm_disconnect_t) == 36);
 VMMDEV_CHECK(chk_parm,       sizeof(hgcm_parm_t) == 12);
 VMMDEV_CHECK(chk_call,       sizeof(hgcm_call_t) == HGCM_CALL_SIZE(1));
+VMMDEV_CHECK(chk_pagelist,   sizeof(hgcm_pagelist_t) == 16);
 
 #endif
