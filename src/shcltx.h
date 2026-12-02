@@ -45,11 +45,13 @@
 #define SHCL_TXDIR_FROM_REMOTE  1       /* guest -> host */
 #define SHCL_TXDIR_TO_REMOTE    2       /* host -> guest */
 
-/* File information (SHCLFSOBJINFO, 96 bytes). */
+/* File information (SHCLFSOBJINFO, 96 bytes): cbObject, cbAllocated, four
+ * RTTIMESPECs (access, modification, change, birth), then the 48-byte
+ * attributes starting with fMode. */
 #define SHCL_FSINFO_SIZE        96
 #define SHCL_FSINFO_SIZE_OFF    0       /* int64: size in bytes */
 #define SHCL_FSINFO_MTIME_OFF   24      /* int64: nanoseconds since 1970 UTC */
-#define SHCL_FSINFO_MODE_OFF    64      /* uint32: RTFS_TYPE_xxx | permissions */
+#define SHCL_FSINFO_MODE_OFF    48      /* uint32: RTFS_TYPE_xxx | permissions */
 #define SHCL_FS_TYPE_MASK       0xF000UL
 #define SHCL_FS_TYPE_DIR        0x4000UL
 #define SHCL_FS_TYPE_FILE       0x8000UL
