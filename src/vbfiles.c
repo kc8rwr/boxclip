@@ -35,7 +35,7 @@
 #define PATH_MAX_UTF8   1024            /* transfer-relative path */
 #define DOS_PATH_MAX    80
 #define MAX_DEPTH       12
-#define DATA_CHUNK      16384U
+#define DATA_CHUNK      32768U
 
 #define TICKS_WAIT      91              /* 5 s for the host to set up */
 
@@ -722,6 +722,8 @@ typedef struct {
 	unsigned nroots;
 	obj_t objs[MAX_OBJS];
 	uint32_t next_handle, stamp;
+	int cache_fd;                       /* DOS file kept open between reads */
+	uint32_t cache_handle;              /* ... for this host handle, 0 = none */
 	list_t lists[MAX_LISTS];
 
 	uint32_t blk, name_lin, info_lin, path_lin, filter_lin, data_lin;
@@ -933,6 +935,14 @@ static int add_roots(tx_t *t, const char *arg)
 	return found ? 0 : -1;
 }
 
+static void cache_close(tx_t *t)
+{
+	if (t->cache_handle) {
+		_dos_close(t->cache_fd);
+		t->cache_handle = 0;
+	}
+}
+
 static void close_all(tx_t *t)
 {
 	unsigned k;
@@ -940,6 +950,7 @@ static void close_all(tx_t *t)
 	for (k = 0; k < MAX_OBJS; k++) {
 		t->objs[k].handle = 0;
 	}
+	cache_close(t);
 	for (k = 0; k < MAX_LISTS; k++) {
 		t->lists[k].used = 0;
 	}
@@ -983,6 +994,9 @@ static obj_t *new_obj(tx_t *t)
 		if (t->objs[k].stamp < o->stamp) {
 			o = &t->objs[k];
 		}
+	}
+	if (t->cache_handle == o->handle) {
+		cache_close(t);
 	}
 	return o;
 }
@@ -1255,20 +1269,35 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 		}
 		{
 			obj_t *o = find_obj(t, h);
-			int fd;
 
-			if (o && cb && _dos_open(o->dos, O_RDONLY, &fd) == 0) {
-				if (o->pos == 0 && !t->quiet) {
-					printf("  sending %s\n", o->dos);
-					t->files_sent++;
+			if (o && cb) {
+				/* Reading on where the last read of the same file ended:
+				 * the file is still open.  Otherwise (re)open and seek. */
+				if (t->cache_handle != o->handle) {
+					int fd;
+
+					cache_close(t);
+					if (_dos_open(o->dos, O_RDONLY, &fd) == 0) {
+						if (dos_seek(fd, o->pos) == 0) {
+							t->cache_fd = fd;
+							t->cache_handle = o->handle;
+						} else {
+							_dos_close(fd);
+						}
+					}
 				}
-				if (dos_seek(fd, o->pos) != 0 ||
-				    _dos_read(fd, lin_ptr(t->data_lin), (unsigned)cb, &got) != 0) {
-					got = 0;
+				if (t->cache_handle == o->handle) {
+					if (o->pos == 0 && !t->quiet) {
+						printf("  sending %s\n", o->dos);
+						t->files_sent++;
+					}
+					if (_dos_read(t->cache_fd, lin_ptr(t->data_lin), (unsigned)cb, &got) != 0) {
+						got = 0;
+						cache_close(t);
+					}
+					o->pos += got;
+					o->stamp = ++t->stamp;
 				}
-				_dos_close(fd);
-				o->pos += got;
-				o->stamp = ++t->stamp;
 			}
 		}
 		t->bytes_sent += got;
@@ -1284,6 +1313,9 @@ static int serve_msg2(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
 			obj_t *o = find_obj(t, h);
 
 			if (o) {
+				if (t->cache_handle == o->handle) {
+					cache_close(t);
+				}
 				o->handle = 0;
 			}
 			shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_OBJ_CLOSE, 0, h);
