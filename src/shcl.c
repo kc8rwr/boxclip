@@ -28,7 +28,6 @@
 
 /* Most parameters any message we might have to skip carries. */
 #define SKIP_MAX_PARMS          8
-static uint8_t skip_scratch[512];
 
 static int32_t report_features(shcl_t *s)
 {
@@ -291,7 +290,7 @@ int32_t shcl_skip(shcl_t *s, uint32_t msg, uint32_t cparms)
 {
 	hgcm_call_t __far *c;
 	uint32_t sizes[SKIP_MAX_PARMS];
-	uint32_t scratch = vbox_linear((uint8_t __far *)skip_scratch);
+	uint32_t scratch = s->vb.scratch_lin;
 	unsigned i;
 	int32_t rc;
 
@@ -324,8 +323,8 @@ int32_t shcl_skip(shcl_t *s, uint32_t msg, uint32_t cparms)
 			parm_u32(c, i, v);
 		} else if (sizes[i] == ~8UL) {
 			parm_u64(c, i, v);
-		} else if (sizes[i] <= sizeof(skip_scratch)) {
-			parm_buf(c, i, HGCM_PARM_LINADDR_OUT, scratch, sizeof(skip_scratch));
+		} else if (sizes[i] <= VBOX_SCRATCH_SIZE) {
+			parm_buf(c, i, HGCM_PARM_LINADDR_OUT, scratch, VBOX_SCRATCH_SIZE);
 		} else {
 			return VERR_BUFFER_OVERFLOW;
 		}

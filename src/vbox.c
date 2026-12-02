@@ -5,22 +5,7 @@
  */
 
 #include <string.h>
-#include <i86.h>
 #include "vbox.h"
-
-/* PCI configuration registers. */
-#define PCI_CFG_COMMAND 0x04
-#define PCI_CFG_BAR0    0x10
-
-/* VDS: flag "don't allocate a bounce buffer, fail instead". */
-#define VDS_NO_AUTO_ALLOC 0x04
-
-/* Both slots must sit inside one 4K page so that they are physically
- * contiguous no matter how the memory manager has mapped things. */
-#define SLOT_AREA (2 * VBOX_SLOT_SIZE)
-/* Worst case: 15 bytes to align, up to SLOT_AREA skipped to reach the next
- * page, then the slots themselves. */
-static uint8_t slot_pool[15 + SLOT_AREA + SLOT_AREA];
 
 /* 32-bit OUT to the request port.  Splits the address over BX:AX because
  * this is 16-bit code; EAX is preserved. */
@@ -35,137 +20,19 @@ static void out_request(uint16_t port, uint16_t hi, uint16_t lo);
 	__parm [dx] [bx] [ax] \
 	__modify []
 
-uint32_t vbox_linear(const void __far *p)
+void plat_set_area(vbox_t *vb, uint8_t __far *area, uint32_t phys)
 {
-	return ((uint32_t)FP_SEG(p) << 4) + FP_OFF(p);
-}
-
-void vbox_idle(void)
-{
-	union REGS r;
-
-	/* Release time slice (Windows enhanced mode, OS/2, DESQview...).
-	 * Harmless no-op under plain DOS. */
-	r.w.ax = 0x1680;
-	int86(0x2F, &r, &r);
-}
-
-static int pci_find_vmmdev(uint16_t *iobase)
-{
-	union REGS r;
-	uint16_t busdev, command, bar;
-
-	r.w.ax = 0xB101;                    /* PCI BIOS installation check */
-	int86(0x1A, &r, &r);
-	if (r.w.cflag || r.h.ah != 0) {
-		return -1;
-	}
-
-	r.w.ax = 0xB102;                    /* find device */
-	r.w.cx = VMMDEV_PCI_DEVICE;
-	r.w.dx = VMMDEV_PCI_VENDOR;
-	r.w.si = 0;
-	int86(0x1A, &r, &r);
-	if (r.w.cflag || r.h.ah != 0) {
-		return -1;
-	}
-	busdev = r.w.bx;
-
-	r.w.ax = 0xB109;                    /* read config word */
-	r.w.bx = busdev;
-	r.w.di = PCI_CFG_COMMAND;
-	int86(0x1A, &r, &r);
-	if (r.w.cflag || r.h.ah != 0) {
-		return -1;
-	}
-	command = r.w.cx;
-	if (!(command & 1)) {
-		return -1;                      /* I/O decoding not enabled */
-	}
-
-	r.w.ax = 0xB109;
-	r.w.bx = busdev;
-	r.w.di = PCI_CFG_BAR0;
-	int86(0x1A, &r, &r);
-	if (r.w.cflag || r.h.ah != 0) {
-		return -1;
-	}
-	bar = r.w.cx;
-	if (!(bar & 1)) {
-		return -1;                      /* not an I/O BAR */
-	}
-
-	*iobase = bar & 0xFFFC;
-	return 0;
-}
-
-static bool vds_present(void)
-{
-	return (*(uint8_t __far *)MK_FP(0x40, 0x7B) & 0x20) != 0;
-}
-
-static int lock_slots(vbox_t *vb)
-{
-	uint8_t __far *pool = (uint8_t __far *)slot_pool;
-	uint32_t lin = vbox_linear(pool);
-	uint32_t start = (lin + 15) & ~15UL;
-	uint32_t phys;
-
-	/* Move to the next page if the slots would straddle a page boundary. */
-	if ((start & 0xFFF) + SLOT_AREA > 0x1000) {
-		start = (start + 0xFFF) & ~0xFFFUL;
-	}
-	pool += (unsigned)(start - lin);
-
-	memset(vb->vds_dds, 0, sizeof(vb->vds_dds));
-	vb->vds_locked = false;
-
-	if (vds_present()) {
-		union REGS r;
-		struct SREGS s;
-		uint8_t *dds = vb->vds_dds;
-
-		*(uint32_t *)(dds + 0) = SLOT_AREA;         /* region size */
-		*(uint32_t *)(dds + 4) = FP_OFF(pool);      /* offset */
-		*(uint16_t *)(dds + 8) = FP_SEG(pool);      /* segment */
-
-		segread(&s);
-		r.w.ax = 0x8103;                            /* lock DMA region */
-		r.w.dx = VDS_NO_AUTO_ALLOC;
-		r.w.di = (uint16_t)(uintptr_t)dds;
-		s.es = s.ds;
-		int86x(0x4B, &r, &r, &s);
-		if (r.w.cflag) {
-			return -1;
-		}
-		vb->vds_locked = true;
-		phys = *(uint32_t *)(dds + 12);
-	} else {
-		/* No memory manager: linear == physical. */
-		phys = start;
-	}
-
-	vb->slot[0] = pool;
-	vb->slot[1] = pool + VBOX_SLOT_SIZE;
+	vb->slot[0] = area;
+	vb->slot[1] = area + VBOX_SLOT_SIZE;
 	vb->slot_phys[0] = phys;
 	vb->slot_phys[1] = phys + VBOX_SLOT_SIZE;
-	return 0;
+	vb->scratch = area + 2 * VBOX_SLOT_SIZE;
+	vb->scratch_lin = vbox_linear(vb->scratch);
 }
 
 void vbox_close(vbox_t *vb)
 {
-	if (vb->vds_locked) {
-		union REGS r;
-		struct SREGS s;
-
-		segread(&s);
-		r.w.ax = 0x8104;                            /* unlock DMA region */
-		r.w.dx = 0;
-		r.w.di = (uint16_t)(uintptr_t)vb->vds_dds;
-		s.es = s.ds;
-		int86x(0x4B, &r, &r, &s);
-		vb->vds_locked = false;
-	}
+	plat_close(vb);
 }
 
 static void init_req(vbox_t *vb, int slot, uint32_t type, unsigned size)
@@ -191,10 +58,7 @@ int32_t vbox_open(vbox_t *vb)
 	vmmdev_guest_info_t __far *gi;
 
 	memset(vb, 0, sizeof(*vb));
-	if (pci_find_vmmdev(&vb->iobase)) {
-		return -1;
-	}
-	if (lock_slots(vb)) {
+	if (plat_open(vb)) {
 		return -1;
 	}
 

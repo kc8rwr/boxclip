@@ -23,6 +23,7 @@
 
 #include "shcl.h"
 #include "xlat.h"
+#include "dosmem.h"
 #include "xms.h"
 
 /* Test builds for shells without 2> (e.g. DOSBox): send messages to stdout. */
