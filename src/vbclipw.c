@@ -31,7 +31,7 @@
 
 #define APP_NAME        "VBCLIPW"
 #define APP_TITLE       "VBCLIP clipboard agent"
-#define APP_VERSION     "1.1.1"
+#define APP_VERSION     "1.1"
 #define CLASS_NAME      "VBClipAgent"
 
 #define TIMER_ID        1

@@ -43,6 +43,9 @@ connection status.  For a code page other than 1252, add to WIN.INI:
   [VBCLIP]
   CodePage=1250          (1250-1257)
 
+To update VBCLIPW, unload it first (VBCLIPW /U from File > Run), then copy
+the new file: Windows locks a running program's file.
+
 VBCLIP and VBCLIPW can run at the same time on VirtualBox 7.2.  On hosts
 that allow only one clipboard program, VBCLIP in a DOS box uses the
 Windows clipboard while VBCLIPW runs, and VBCLIPW passes the text on.  The

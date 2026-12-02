@@ -13,10 +13,10 @@ Guest Additions, network or TSR needed.
 * Handles big pastes (megabytes) through XMS in plain DOS
 * Open source (GPL), built with Open Watcom
 
-VBCLIP is tested with MS-DOS 6 and a Windows for Workgroups 3.11 DOS box
-on a VirtualBox 7.2 Linux host; VBCLIPW is new and still being tested.  It
-should also work with FreeDOS, PC DOS, DR-DOS, Windows 3.1 and Windows/macOS
-hosts, but those are untested so far -- reports welcome.
+Tested with MS-DOS 6 and Windows for Workgroups 3.11 (386 enhanced mode)
+on a VirtualBox 7.2.18 Linux host.  It should also work with FreeDOS, PC DOS,
+DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
+-- reports welcome.
 
 ## Usage
 
@@ -77,6 +77,10 @@ CodePage=1250
 
 Supported: 1250-1257.
 
+To update VBCLIPW, unload it first (`VBCLIPW /U` from File > Run), then
+copy the new file.  Windows 3.x locks a running program's file, and while a
+copy is running, starting `VBCLIPW` again runs the copy already in memory.
+
 VBCLIP and VBCLIPW can run at the same time on VirtualBox 7.2, which
 accepts several clipboard connections.  VirtualBox's newer development code
 allows only one per VM; on such a host VBCLIP in a DOS box notices that
@@ -98,8 +102,8 @@ a way to try the fallback on any host.
 * For pastes bigger than a few hundred thousand characters: plain DOS with
   HIMEM.SYS (see *Big pastes*).
 
-Tested on a VirtualBox 7.2.18 Linux (X11) host with MS-DOS 6 and a Windows
-for Workgroups 3.11 DOS box.  On hosts that don't support the current
+Tested on a VirtualBox 7.2.18 Linux (X11) host with MS-DOS 6 and Windows
+for Workgroups 3.11.  On hosts that don't support the current
 clipboard protocol it falls back to the older one (untested).
 
 ## Text conversion
