@@ -21,8 +21,8 @@ takes for shared folders.  No Guest Additions, network or TSR needed.
 
 * VirtualBox with **Devices > Shared Clipboard** set to *Bidirectional*
   (or the direction you want).  Developed against VirtualBox 7.2 host code;
-  the protocol it uses has been in VirtualBox since 6.1, with a fallback to
-  the older one.
+  falls back to the older clipboard protocol on hosts that don't understand
+  the feature report.
 * A 386 or better guest (true of any VirtualBox VM).
 * Works with or without EMM386/QEMM; uses VDS to find physical addresses.
 
