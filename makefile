@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Leif Burrow
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Build with:  wmake          (all programs)
+# Build with:  wmake          (all programs, and INSTALL.EXE carrying them)
 #              wmake boxclip.exe / boxclipw.exe / boxpaste.exe
 # Built with Open Watcom 2.0, hosted on Linux; DOS/Windows hosts should work.
 
@@ -47,8 +47,29 @@ boxpaste.obj: src/boxpaste.c src/pastetsr.h src/vbox.h src/vmmdev.h
 install.obj: src/install.c
 	$(CC) -bt=dos -fpi87 -ml -3 -os -s -zq -wx -we -i=$(%WATCOM)/h -fo=$@ src/install.c
 
-install.exe: install.obj
+inststub.exe: install.obj
 	$(LD) op quiet system dos op stack=8k name $@ file install.obj
+
+# The complete INSTALL.EXE: the installer with the programs and docs
+# appended by mkinst, a tool built for the machine doing the build (the
+# way VBADOS attaches its message catalogs).
+INSTFILES = boxclip.exe boxclipw.exe boxpaste.exe doc/BOXCLIP.TXT COPYING
+
+install.exe: inststub.exe mkinst.exe $(INSTFILES)
+	$(RUN_HOST)mkinst.exe inststub.exe $@ BOXCLIP.EXE=boxclip.exe &
+		BOXCLIPW.EXE=boxclipw.exe BOXPASTE.EXE=boxpaste.exe &
+		BOXCLIP.TXT=doc/BOXCLIP.TXT COPYING.TXT=COPYING
+
+!ifdef __UNIX__
+HOST_INC = $(%WATCOM)/lh
+RUN_HOST = ./
+!else
+HOST_INC = $(%WATCOM)/h;$(%WATCOM)/h/nt
+RUN_HOST =
+!endif
+
+mkinst.exe: tools/mkinst.c
+	wcl386 -zq -os -i=$(HOST_INC) -fe=$@ tools/mkinst.c
 
 boxpaste.exe: boxpaste.lnk $(PASTEOBJS)
 	$(LD) op quiet @boxpaste.lnk name $@ file { $(PASTEOBJS) }
@@ -76,4 +97,5 @@ boxclipw.exe: $(WINOBJS) boxclipw.res
 	$(CC) $(WINFLAGS) -fo=$@ $<
 
 clean: .SYMBOLIC
-	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe install.exe *.err *.map
+	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe &
+		install.exe inststub.exe mkinst.exe *.err *.map

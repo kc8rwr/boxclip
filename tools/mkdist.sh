@@ -25,10 +25,7 @@ for f in doc/BOXCLIP.TXT doc/FILE_ID.DIZ COPYING; do
 	case "$base" in COPYING) base=COPYING.TXT ;; esac
 	sed 's/$/\r/' "$f" > "$tmp/$base"
 done
-# INSTALL.EXE carries everything, so it is all a user needs.
-python3 tools/mkinst.py install.exe "$tmp/INSTALL.EXE" \
-	BOXCLIP.EXE=boxclip.exe BOXCLIPW.EXE=boxclipw.exe BOXPASTE.EXE=boxpaste.exe \
-	BOXCLIP.TXT=doc/BOXCLIP.TXT COPYING.TXT=COPYING >/dev/null
+cp install.exe "$tmp/INSTALL.EXE"           # carries everything (see makefile)
 git archive --format=tar HEAD | tar -x -C "$tmp/SRC"
 
 rm -f "$out"

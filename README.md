@@ -394,11 +394,16 @@ host writing to the wrong memory.
 Built with Open Watcom 2.0 (1.9 should also work):
 
 ```
-wmake                 # all programs
-wmake boxclip.exe      # just the DOS tool
-wmake boxpaste.exe     # just the DOS paste TSR
-wmake boxclipw.exe     # just the Windows agent
+wmake                 # all programs, and INSTALL.EXE carrying them
+wmake boxclip.exe     # just the DOS tool
+wmake boxpaste.exe    # just the DOS paste TSR
+wmake boxclipw.exe    # just the Windows agent
 ```
+
+`install.exe` is the installer program (`inststub.exe`) with the programs
+and docs appended by `mkinst`, a small tool (`tools/mkinst.c`) that wmake
+builds for the machine doing the build -- the same way VBADOS attaches its
+message catalogs to VBMOUSE.
 
 `tools/gencp.py` regenerates `src/cptab.c` from Python's code page tables.
 `tests/test_dib.py` tests the image converter natively (needs gcc and
@@ -406,8 +411,7 @@ Pillow; ImageMagick adds more cases).  `tests/test_rtf.py` tests the
 HTML/RTF converters (needs gcc and LibreOffice).  `tests/test_translit.c`
 tests the character conversion (build commands at its top).
 `tools/mkicon.py` draws BOXCLIPW's icon.  `tools/mkdist.sh` builds the
-release zip, using `tools/mkinst.py` to pack the programs into its
-INSTALL.EXE.
+release zip.
 
 For shells that can't redirect standard error (DOSBox), build with
 `-dBOXCLIP_MSG_STDOUT` to send status messages to standard output.
