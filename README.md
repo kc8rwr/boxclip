@@ -76,11 +76,13 @@ CodePage=1250
 
 Supported: 1250-1257.
 
-VirtualBox allows one clipboard program per VM, so while VBCLIPW runs it
-holds the connection.  VBCLIP in a DOS box notices and works on the Windows
-clipboard instead, and VBCLIPW carries the text to and from the host -- the
-same commands keep working.  If VBCLIP is using the connection when VBCLIPW
-starts, VBCLIPW keeps retrying every few seconds.
+VBCLIP and VBCLIPW can run at the same time on VirtualBox 7.2, which
+accepts several clipboard connections.  VirtualBox's newer development code
+allows only one per VM; on such a host VBCLIP in a DOS box notices that
+VBCLIPW holds the connection and works on the Windows clipboard instead,
+with VBCLIPW carrying the text to and from the host -- the same commands
+keep working.  If VBCLIP holds the connection when VBCLIPW starts, VBCLIPW
+keeps retrying every few seconds.
 
 ## Requirements
 
@@ -118,16 +120,15 @@ host writing to the wrong memory.
 
 ## Known limits
 
-* VirtualBox allows **one** shared-clipboard client per VM.  While VBCLIP
-  is connected, another clipboard tool can't connect, and vice versa.
 * If VBCLIP were killed while connected, the host would keep the connection
-  open until the VM restarts.  VBCLIP catches Ctrl-C and Ctrl-Break to avoid
-  this.
+  open until the VM restarts -- harmless on VirtualBox 7.2, but on hosts that
+  allow only one clipboard client it would lock others out.  VBCLIP catches
+  Ctrl-C and Ctrl-Break to avoid this.
 * Text only; images and files are not supported yet.
 * VBCLIPW needs Windows 3.1 or later in 386 enhanced mode (standard mode
   should work but is untested).
-* In a DOS box while VBCLIPW runs, pastes go through the Windows clipboard,
-  so they're limited to conventional memory (no XMS route there).
+* When VBCLIP falls back to the Windows clipboard (hosts that allow only one
+  clipboard client), pastes are limited to conventional memory.
 
 ## Building
 

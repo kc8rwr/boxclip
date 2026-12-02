@@ -42,9 +42,10 @@ connection status.  For a code page other than 1252, add to WIN.INI:
   [VBCLIP]
   CodePage=1250          (1250-1257)
 
-VirtualBox allows one clipboard program at a time, so while VBCLIPW runs,
-VBCLIP in a DOS box uses the Windows clipboard instead and VBCLIPW passes
-the text on.  The same commands keep working.
+VBCLIP and VBCLIPW can run at the same time on VirtualBox 7.2.  On hosts
+that allow only one clipboard program, VBCLIP in a DOS box uses the
+Windows clipboard while VBCLIPW runs, and VBCLIPW passes the text on.  The
+same commands keep working.
 
 
 PASTING
@@ -81,8 +82,6 @@ ASCII; characters with no equivalent become "?".
 
 KNOWN LIMITS
 
-- VirtualBox allows one shared-clipboard program per VM at a time
-  (VBCLIP and VBCLIPW cooperate as described above).
 - Text only; images and files are not supported yet.
 
 
