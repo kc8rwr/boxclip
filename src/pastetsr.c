@@ -8,6 +8,9 @@
  * Nothing here may call the C runtime: no library functions, no compiler
  * helpers, no stack checks.
  *
+ * The interrupt entry points are small stubs in tsrstub.asm that set DS from
+ * CS (so the code keeps working after being moved into upper memory) and
+ * call in here:
  *   INT 09h  watches for the hotkey and swallows it.
  *   INT 08h  after the BIOS tick: fetches the host text when the hotkey was
  *            pressed (on a private stack, interrupts enabled), then feeds it
@@ -94,8 +97,29 @@ static uint8_t win_enh_check(void);
 
 /* --- beeps ---------------------------------------------------------------- */
 
+/* VGA overscan (border) colour through the attribute controller.  Reading
+ * port 3DAh resets its index/data flip-flop; bit 5 of the index keeps the
+ * display enabled. */
+static void border(int on)
+{
+	if (!tsr.flash) {
+		return;
+	}
+	(void)inb(0x3DA);
+	outb(0x3C0, 0x31);
+	if (on) {
+		tsr.saved_border = inb(0x3C1);
+		(void)inb(0x3DA);
+		outb(0x3C0, 0x31);
+		outb(0x3C0, 0x04);                      /* red */
+	} else {
+		outb(0x3C0, tsr.saved_border);
+	}
+}
+
 static void speaker(int on)
 {
+	border(on);
 	if (on) {
 		outb(0x43, 0xB6);                       /* PIT ch2, square wave */
 		outb(0x42, (uint8_t)(1356 & 0xFF));     /* ~880 Hz */
@@ -399,12 +423,11 @@ static void feed(void)
 	}
 }
 
-/* --- interrupt handlers ----------------------------------------------------- */
+/* --- called from the entry stubs (tsrstub.asm) ------------------------------- */
 
-void __interrupt __far tsr_int08(void)
+/* Timer tick, after the BIOS handler ran. */
+void tsr_tick(void)
 {
-	(*tsr.old08)();                             /* BIOS tick, EOI */
-
 	if (tsr.busy) {
 		return;
 	}
@@ -425,32 +448,35 @@ void __interrupt __far tsr_int08(void)
 	tsr.busy = 0;
 }
 
-void __interrupt __far tsr_int09(void)
+/* Keyboard interrupt, before the BIOS handler: is this the hotkey? */
+uint8_t tsr_kbd_pre(void)
 {
 	uint8_t scan = inb(0x60);
 	uint8_t shifts = BDA8(0x17);
-	uint16_t tail_before = BDA16(0x1C);
 	uint8_t mods = 0;
-	int hit;
 
+	tsr.tail_before = BDA16(0x1C);
 	if (shifts & 0x03) mods |= MOD_SHIFT;
 	if (shifts & 0x04) mods |= MOD_CTRL;
 	if (shifts & 0x08) mods |= MOD_ALT;
-	hit = scan == tsr.hot_scan && mods == tsr.hot_mods;
+	return scan == tsr.hot_scan && mods == tsr.hot_mods;
+}
 
-	(*tsr.old09)();
-
-	if (hit) {
-		/* Don't let the program see the hotkey itself. */
-		cli();
-		if (BDA16(0x1C) != tail_before) {
-			BDA16(0x1C) = tail_before;
-		}
-		sti();
-		if (tsr.feed_pos < tsr.feed_len) {
-			tsr.feed_len = tsr.feed_pos;        /* pressed again: stop */
-		} else {
-			tsr.pending = 1;
-		}
+/* After the BIOS handler. */
+void tsr_kbd_post(uint8_t hit)
+{
+	if (!hit) {
+		return;
+	}
+	/* Don't let the program see the hotkey itself. */
+	cli();
+	if (BDA16(0x1C) != tsr.tail_before) {
+		BDA16(0x1C) = tsr.tail_before;
+	}
+	sti();
+	if (tsr.feed_pos < tsr.feed_len) {
+		tsr.feed_len = tsr.feed_pos;            /* pressed again: stop */
+	} else {
+		tsr.pending = 1;
 	}
 }

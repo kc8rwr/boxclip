@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include "vbox.h"
 
-#define TSR_MAGIC       "VBPASTE2"      /* 8 bytes; bump when the layout changes */
+#define TSR_MAGIC       "VBPASTE3"      /* 8 bytes; bump when the layout changes */
 #define TSR_POOL_SIZE   (15 + 2 * VBOX_AREA_SIZE)
 #define TSR_STACK_SIZE  768
 
@@ -54,6 +54,9 @@ typedef struct {
 	uint8_t  last_char;
 	uint8_t  beep_ticks, beeps_left, beep_gap;
 	uint32_t client, needed;            /* worker scratch (ss != ds) */
+	uint16_t tail_before;               /* keyboard buffer tail before INT 09 */
+	uint8_t  flash;                     /* flash the border with beeps */
+	uint8_t  saved_border;
 
 	uint8_t  pool[TSR_POOL_SIZE];       /* request area, VDS-locked */
 	uint8_t  stack[TSR_STACK_SIZE];     /* private stack for the worker */
@@ -65,7 +68,16 @@ typedef struct {
 extern tsrdata_t __far tsr;
 extern char __far res_end;              /* first byte after the resident part */
 #endif
-void __interrupt __far tsr_int08(void);
-void __interrupt __far tsr_int09(void);
+
+/* Entry stubs and chained vectors, in tsrstub.asm (resident). */
+void __far tsr_int08(void);
+void __far tsr_int09(void);
+extern isr_t __far tsr_old08;
+extern isr_t __far tsr_old09;
+
+/* Called by the stubs (pastetsr.c). */
+void tsr_tick(void);
+uint8_t tsr_kbd_pre(void);
+void tsr_kbd_post(uint8_t hit);
 
 #endif

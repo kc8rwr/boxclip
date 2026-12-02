@@ -10,6 +10,8 @@
  *   VBPASTE /K:ALT+F12    choose the hotkey
  *   VBPASTE /B:16         paste buffer in KB (default 8)
  *   VBPASTE /R:4          keys typed per timer tick (1-15, default 15)
+ *   VBPASTE /L            stay in conventional memory (default: upper memory
+ *                         when there is room)
  *   VBPASTE /U            unload
  */
 
@@ -54,11 +56,12 @@ static void usage(void)
 		"                     (CTRL, ALT, SHIFT plus a letter, digit or F1-F12)\n"
 		"  VBPASTE /B:n       Paste buffer of n KB (2-48, default 8; holds n*512 chars)\n"
 		"  VBPASTE /R:n       Keys typed per timer tick (1-15, default 15)\n"
+		"  VBPASTE /L         Stay in conventional memory (default: load high if possible)\n"
 		"  VBPASTE /U         Unload\n"
 		"\n"
-		"Press the hotkey again while pasting to stop.  Beeps: 1 = nothing to paste\n"
-		"(or a Windows DOS box: use the window's Edit > Paste there), 2 = text too big\n"
-		"for the buffer, 3 = no host clipboard.\n",
+		"Press the hotkey again while pasting to stop.  Beeps and red border flashes:\n"
+		"1 = nothing to paste (or a Windows DOS box: use the window's Edit > Paste\n"
+		"there), 2 = text too big for the buffer, 3 = no host clipboard.\n",
 		stderr);
 }
 
@@ -183,6 +186,60 @@ static int windows_enhanced(void)
 	return r.h.al != 0x00 && r.h.al != 0x80;
 }
 
+/* A block of upper memory, or 0 if there is none big enough. */
+static uint16_t alloc_umb(uint16_t paras)
+{
+	union REGS r;
+	uint16_t old_strategy, seg = 0;
+	uint8_t old_link;
+
+	r.w.ax = 0x5800;                            /* get allocation strategy */
+	int86(0x21, &r, &r);
+	if (r.w.cflag) {
+		return 0;                               /* DOS < 5 */
+	}
+	old_strategy = r.w.ax;
+	r.w.ax = 0x5802;                            /* get UMB link state */
+	int86(0x21, &r, &r);
+	old_link = r.h.al;
+
+	r.w.ax = 0x5803;                            /* link UMBs */
+	r.w.bx = 1;
+	int86(0x21, &r, &r);
+	r.w.ax = 0x5801;                            /* best fit, upper memory only */
+	r.w.bx = 0x41;
+	int86(0x21, &r, &r);
+
+	r.h.ah = 0x48;
+	r.w.bx = paras;
+	int86(0x21, &r, &r);
+	if (!r.w.cflag) {
+		seg = r.w.ax;
+	}
+
+	r.w.ax = 0x5801;
+	r.w.bx = old_strategy;
+	int86(0x21, &r, &r);
+	r.w.ax = 0x5803;
+	r.w.bx = old_link;
+	int86(0x21, &r, &r);
+
+	if (seg && seg < 0xA000) {                  /* got low memory after all */
+		_dos_freemem(seg);
+		seg = 0;
+	}
+	return seg;
+}
+
+static void set_psp(uint16_t psp)
+{
+	union REGS r;
+
+	r.h.ah = 0x50;
+	r.w.bx = psp;
+	int86(0x21, &r, &r);
+}
+
 /* --- unload ---------------------------------------------------------------- */
 
 static int unload(void)
@@ -257,12 +314,12 @@ int main(int argc, char **argv)
 {
 	uint8_t scan = 0x2F, mods = MOD_CTRL | MOD_ALT;   /* Ctrl+Alt+V */
 	unsigned buf_kb = DEFAULT_BUF_KB, rate = 15;
-	int do_unload = 0, i;
+	int do_unload = 0, load_low = 0, i;
 	vbox_t vb;
 	int32_t rc;
 	const uint16_t *cp;
 	uint32_t buf_lin;
-	uint16_t buf_seg, paras, env;
+	uint16_t buf_seg, env;
 	char name[24];
 
 	for (i = 1; i < argc; i++) {
@@ -276,6 +333,9 @@ int main(int argc, char **argv)
 		switch (toupper((unsigned char)a[1])) {
 		case 'U':
 			do_unload = 1;
+			break;
+		case 'L':
+			load_low = 1;
 			break;
 		case 'K':
 			if (parse_hotkey(val, &scan, &mods)) {
@@ -317,70 +377,117 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	/* Find the device and lock the resident request area. */
-	plat_dos_pool = tsr.pool;
+	{
+		uint16_t psp = _psp, new_psp, delta, res_paras, buf_paras, total;
+		uint32_t res_bytes = linear(&res_end) + 1 - ((uint32_t)psp << 4);
+
+		res_paras = (uint16_t)((res_bytes + 15) >> 4);
+		buf_paras = (uint16_t)(((uint32_t)buf_kb * 1024u + 15) >> 4);
+		total = res_paras + buf_paras;
+
+		/* Upper memory if there is room (and we aren't there already). */
+		new_psp = psp;
+		if (!load_low && psp < 0xA000) {
+			uint16_t umb = alloc_umb(total);
+
+			if (umb) {
+				new_psp = umb;
+			}
+		}
+		delta = new_psp - psp;
+
+		/* Everything below is set up for where the resident part will finally
+		 * live: a far pointer into our image maps to the same offset, delta
+		 * paragraphs further on. */
+#define RELOC(p) MK_FP(FP_SEG(p) + delta, FP_OFF(p))
+
+		plat_dos_pool = (uint8_t __far *)RELOC(tsr.pool);
 #ifdef VBPASTE_TEST
-	/* Test builds (DOSBox): no device; exercise install/unload only. */
-	memset(&vb, 0, sizeof(vb));
-	vb.slot[VBOX_SLOT_CALL] = tsr.pool;
-	rc = 0;
+		/* Test builds (DOSBox): no device; exercise install/unload only. */
+		memset(&vb, 0, sizeof(vb));
+		vb.slot[VBOX_SLOT_CALL] = plat_dos_pool;
+		rc = 0;
 #else
-	rc = vbox_open(&vb);
+		rc = vbox_open(&vb);
 #endif
-	if (rc < 0) {
-		fputs(rc == -1 ? "VBPASTE: VirtualBox guest device not found\n"
-		               : "VBPASTE: couldn't set up the VirtualBox guest device\n", stderr);
-		return 1;
+		if (rc < 0) {
+			if (new_psp != psp) {
+				_dos_freemem(new_psp);
+			}
+			fputs(rc == -1 ? "VBPASTE: VirtualBox guest device not found\n"
+			               : "VBPASTE: couldn't set up the VirtualBox guest device\n", stderr);
+			return 1;
+		}
+		tsr.iobase = vb.iobase;
+		tsr.slot = (uint8_t __far *)vb.slot[VBOX_SLOT_CALL];
+		tsr.slot_phys = vb.slot_phys[VBOX_SLOT_CALL];
+		tsr.vds_locked = vb.vds_locked;
+		_fmemcpy(tsr.vds_dds, vb.vds_dds, sizeof(tsr.vds_dds));
+
+		/* Paste buffer: right after the resident part. */
+		buf_seg = new_psp + res_paras;
+		buf_lin = (uint32_t)buf_seg << 4;
+		tsr.buf = (uint8_t __far *)MK_FP(buf_seg, 0);
+		tsr.buf_lin = buf_lin;
+		tsr.buf_size = (uint16_t)(buf_kb * 1024u);
+
+		cp = cp_table(dos_codepage());
+		if (!cp) {
+			cp = cp_table(437);
+		}
+		_fmemcpy(tsr.cp, cp, sizeof(tsr.cp));
+		tsr.rate = (uint8_t)rate;
+		tsr.flash = 1;
+		tsr.psp = new_psp;
+		tsr.feed_pos = tsr.feed_len = 0;
+		tsr.pending = 0;
+		tsr.hot_mods = mods;
+		tsr.hot_scan = scan;
+
+		tsr.self08 = (isr_t)RELOC(tsr_int08);
+		tsr.self09 = (isr_t)RELOC(tsr_int09);
+		tsr.old08 = _dos_getvect(0x08);
+		tsr.old09 = _dos_getvect(0x09);
+		tsr_old08 = tsr.old08;                  /* used by the stubs */
+		tsr_old09 = tsr.old09;
+
+		/* Give back the environment block. */
+		env = *(uint16_t __far *)MK_FP(psp, 0x2C);
+		if (env) {
+			_dos_freemem(env);
+			*(uint16_t __far *)MK_FP(psp, 0x2C) = 0;
+		}
+
+		if (new_psp != psp) {
+			/* Copy PSP and resident part up, and make the new block its own. */
+			uint8_t __far *new_mcb = (uint8_t __far *)MK_FP(new_psp - 1, 0);
+			uint8_t __far *old_mcb = (uint8_t __far *)MK_FP(psp - 1, 0);
+
+			_fmemcpy(MK_FP(new_psp, 0), MK_FP(psp, 0), (unsigned)res_bytes);
+			*(uint16_t __far *)(new_mcb + 1) = new_psp;
+			_fmemcpy(new_mcb + 8, old_mcb + 8, 8);
+		}
+
+		printf("VBPASTE " VBPASTE_VERSION " loaded %s: press %s to type the host clipboard\n"
+		       "(%u KB buffer, about %u characters).  VBPASTE /U unloads.\n",
+		       new_psp >= 0xA000 ? "high" : "low",
+		       key_name(mods, scan, name), buf_kb, buf_kb * 512u);
+		fflush(stdout);                         /* _dos_keep doesn't flush */
+		fflush(stderr);
+
+		_disable();
+		_dos_setvect(0x08, (isr_t)RELOC(tsr_int08));
+		_dos_setvect(0x09, (isr_t)RELOC(tsr_int09));
+		_enable();
+#undef RELOC
+
+		if (new_psp != psp) {
+			/* Become the copy, free the original, stay resident.  Nothing may
+			 * allocate memory between freeing and the keep call. */
+			set_psp(new_psp);
+			_dos_freemem(psp);
+		}
+		_dos_keep(0, total);
 	}
-	tsr.iobase = vb.iobase;
-	tsr.slot = (uint8_t __far *)vb.slot[VBOX_SLOT_CALL];
-	tsr.slot_phys = vb.slot_phys[VBOX_SLOT_CALL];
-	tsr.vds_locked = vb.vds_locked;
-	_fmemcpy(tsr.vds_dds, vb.vds_dds, sizeof(tsr.vds_dds));
-
-	/* Paste buffer: right after the resident part. */
-	buf_seg = (uint16_t)((linear(&res_end) + 1 + 15) >> 4);
-	buf_lin = (uint32_t)buf_seg << 4;
-	tsr.buf = (uint8_t __far *)MK_FP(buf_seg, 0);
-	tsr.buf_lin = buf_lin;
-	tsr.buf_size = (uint16_t)(buf_kb * 1024u);
-
-	cp = cp_table(dos_codepage());
-	if (!cp) {
-		cp = cp_table(437);
-	}
-	_fmemcpy(tsr.cp, cp, sizeof(tsr.cp));
-	tsr.rate = (uint8_t)rate;
-	tsr.psp = _psp;
-	tsr.feed_pos = tsr.feed_len = 0;
-	tsr.pending = 0;
-
-	/* Give back the environment block. */
-	env = *(uint16_t __far *)MK_FP(_psp, 0x2C);
-	if (env) {
-		_dos_freemem(env);
-		*(uint16_t __far *)MK_FP(_psp, 0x2C) = 0;
-	}
-
-	printf("VBPASTE " VBPASTE_VERSION " loaded: press %s to type the host clipboard\n"
-	       "(%u KB buffer, about %u characters).  VBPASTE /U unloads.\n",
-	       key_name(mods, scan, name), buf_kb, buf_kb * 512u);
-
-	paras = (uint16_t)(((buf_lin + tsr.buf_size + 15) >> 4) - _psp);
-
-	tsr.self08 = tsr_int08;
-	tsr.self09 = tsr_int09;
-	tsr.old08 = _dos_getvect(0x08);
-	tsr.old09 = _dos_getvect(0x09);
-	_disable();
-	_dos_setvect(0x08, tsr_int08);
-	_dos_setvect(0x09, tsr_int09);
-	tsr.hot_mods = mods;
-	tsr.hot_scan = scan;                        /* armed last */
-	_enable();
-
-	fflush(stdout);                             /* _dos_keep doesn't flush */
-	fflush(stderr);
-	_dos_keep(0, paras);
 	return 0;
 }

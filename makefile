@@ -25,11 +25,11 @@ TSRFLAGS = $(DOSFLAGS) -zu -s -g=RES_GROUP -nd=RES -nt=RES_TEXT -nc=RES_CODE
 WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
 DOSOBJS = vbclip.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
-PASTEOBJS = pastetsr.obj vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
+PASTEOBJS = tsrstub.obj pastetsr.obj vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
 WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob cptab.wob
 
 .EXTENSIONS:
-.EXTENSIONS: .exe .obj .wob .c .h
+.EXTENSIONS: .exe .obj .wob .c .h .asm
 
 .c: src
 
@@ -40,6 +40,9 @@ vbclip.exe: $(DOSOBJS)
 
 vbpaste.exe: vbpaste.lnk $(PASTEOBJS)
 	$(LD) op quiet @vbpaste.lnk name $@ file { $(PASTEOBJS) }
+
+tsrstub.obj: src/tsrstub.asm
+	wasm -q -fo=$@ src/tsrstub.asm
 
 pastetsr.obj: src/pastetsr.c .AUTODEPEND
 	$(CC) $(TSRFLAGS) -fo=$@ src/pastetsr.c

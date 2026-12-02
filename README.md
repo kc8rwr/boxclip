@@ -62,22 +62,33 @@ scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
 
 ## Paste into any DOS program: VBPASTE
 
-`VBPASTE.EXE` is a small TSR (about 5 KB plus its paste buffer).  Load it,
-then press **Ctrl+Alt+V** in any DOS program and the host clipboard is
-typed in as if from the keyboard.  Press the hotkey again to stop a long
-paste.
+`VBPASTE.EXE` is a small TSR (about 5 KB plus its paste buffer) that moves
+itself into upper memory when there is room.  Load it, then press
+**Ctrl+Alt+V** in any DOS program and the host clipboard is typed in as if
+from the keyboard.  Press the hotkey again to stop a long paste.
 
 ```
 VBPASTE               load with Ctrl+Alt+V
 VBPASTE /K:ALT+F12    another hotkey: CTRL, ALT, SHIFT + letter, digit, F1-F12
 VBPASTE /B:16         paste buffer in KB (2-48, default 8 = about 4000 characters)
 VBPASTE /R:4          type more slowly, for programs that drop keys (1-15)
+VBPASTE /L            stay in conventional memory
 VBPASTE /U            unload
 ```
 
-It can be loaded high (`LH VBPASTE`).  Beeps tell you when nothing was
-typed: one beep = the host clipboard has no text, two = the text is bigger
-than the buffer (`/B` makes it larger), three = no host clipboard.
+When nothing is typed, VBPASTE beeps and flashes the screen border red:
+once = the host clipboard has no text, twice = the text is bigger than the
+buffer (`/B` makes it larger), three times = no host clipboard.  The flash
+is there for setups where the PC speaker can't be heard, such as a VM viewed
+through a remote desktop.
+
+If the hotkey does nothing at all, something between your keyboard and the
+VM may be taking it -- a browser, a remote-desktop client or the host's
+window manager (Firefox uses F12; XFCE uses Alt+F12, for example).  Pick
+another with `/K`.
+
+It survives Windows: loaded before Windows starts, it is idle while Windows
+runs and works again after you exit to DOS.
 
 VBPASTE is for plain DOS.  In a Windows DOS box, use the window's own
 **Edit > Paste**, which types the Windows clipboard (kept in sync with the
@@ -222,11 +233,15 @@ the official Guest Additions use.
 | `src/vbclipw.c` | VBCLIPW, the Windows 3.x clipboard agent |
 | `src/vbpaste.c` | VBPASTE installer and unloader |
 | `src/pastetsr.c` | VBPASTE's resident part (hotkey, host read, keyboard buffer) |
+| `src/tsrstub.asm` | VBPASTE's interrupt entry stubs |
 
 The programs share the transport and protocol code; only the platform
 layer differs.  VBPASTE's resident part is compiled into its own segments
 and linked first (`vbpaste.lnk`), with no C runtime calls, so the installer
-can give everything else back to DOS -- the same technique VBADOS uses.
+can give everything else back to DOS -- the same technique VBADOS uses.  Its
+interrupt entry points (`src/tsrstub.asm`) take DS from CS rather than from
+a load-time fixup, so the installer can copy the resident part into upper
+memory.
 
 ## Author
 
