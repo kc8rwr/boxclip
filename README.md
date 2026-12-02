@@ -33,6 +33,7 @@ VBCLIP /P            show what's on the host clipboard
 VBCLIP /P > file     paste the host clipboard into a file
 VBCLIP /F            save files copied on the host into this directory
 VBCLIP /F /L         list the files copied on the host
+VBCLIP /F *.TXT      put DOS files (or folders) on the host clipboard
 ```
 
 | Option | Meaning |
@@ -73,6 +74,15 @@ Copy files or folders in the host's file manager, then run `VBCLIP /F` in
 DOS: they are saved into the current directory, folders included, with
 the host's dates.  Long names get DOS 8.3 names (`Long File Name.txt`
 becomes `LONGFI~1.TXT`).  `VBCLIP /F /L` lists what would be saved.
+
+The other way, `VBCLIP /F FILE1 FILE2 *.TXT DIR` offers DOS files and
+folders on the host clipboard; paste them in the host's file manager, then
+press a key in DOS.  On a Linux host VirtualBox hands them to the file
+manager as links to a small web server of its own, so the file manager
+needs gvfs with HTTP support to paste them.
+
+VirtualBox 7.2 on Linux hosts sends only one copied item to the guest:
+copy a single file, or put several in a folder and copy the folder.
 
 This uses VirtualBox's shared clipboard file transfers (VirtualBox 7.1 or
 later).  They are off by default; turn them on with the VM powered off:

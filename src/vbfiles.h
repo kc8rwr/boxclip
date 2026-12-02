@@ -25,4 +25,8 @@ typedef struct {
  *  directory.  @returns FILES_xxx. */
 int files_receive(const vbfiles_opts_t *o);
 
+/** Puts the named files and folders (wildcards allowed) on the host
+ *  clipboard and serves the host until a key is pressed.  @returns FILES_xxx. */
+int files_send(const vbfiles_opts_t *o, int argc, char **argv);
+
 #endif

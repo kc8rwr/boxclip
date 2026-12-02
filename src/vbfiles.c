@@ -6,6 +6,10 @@
  * VBCLIP /F saves the files and folders copied on the host into the current
  * directory; VBCLIP /F /L only lists them.  Long or non-DOS names get a DOS
  * 8.3 name (LONGFI~1.TXT style); the host's modification times are kept.
+ *
+ * VBCLIP /F FILES... goes the other way: it offers DOS files and folders on
+ * the host clipboard and answers the host's requests for them until a key
+ * is pressed, the way copying text does.
  */
 
 #include <stdio.h>
@@ -670,5 +674,621 @@ done:
 out:
 	shcl_close(&x.s);
 	dos_free(x.blk);
+	return result;
+}
+
+/* ======================================================= guest -> host */
+
+#define MAX_ROOTS       32
+#define MAX_OBJS        4
+#define MAX_LISTS       4
+#define ROOT_NAME_MAX   40              /* UTF-8 of an 8.3 name */
+
+typedef struct {
+	char dos[DOS_PATH_MAX + 14];        /* DOS path */
+	char name[ROOT_NAME_MAX];           /* UTF-8 name the host sees */
+	uint8_t is_dir;
+	uint32_t size;
+	unsigned date, time;
+} root_t;
+
+typedef struct {
+	int used;
+	char pattern[DOS_PATH_MAX + 18];    /* "DIR\*.*" */
+	struct find_t f;
+	int started;
+	uint32_t count;
+} list_t;
+
+typedef struct {
+	shcl_t s;
+	const uint16_t *cp;
+	int quiet;
+	volatile int *brk;
+
+	root_t roots[MAX_ROOTS];
+	unsigned nroots;
+	int objs[MAX_OBJS];                 /* DOS handles, -1 free */
+	list_t lists[MAX_LISTS];
+
+	uint32_t blk, name_lin, info_lin, path_lin, filter_lin, data_lin;
+	char __far *name;
+	uint8_t __far *info;
+	char __far *path;
+
+	unsigned long files_sent;
+	uint64_t bytes_sent;
+} tx_t;
+
+/* A DOS name (code page) as UTF-8. */
+static void dos_to_utf8(const uint16_t *cp, const char *in, char *out, size_t cb)
+{
+	size_t n = 0;
+
+	for (; *in && n + 4 < cb; in++) {
+		uint16_t u = cp_to_uni(cp, (uint8_t)*in);
+
+		if (u < 0x80) {
+			out[n++] = (char)u;
+		} else if (u < 0x800) {
+			out[n++] = (char)(0xC0 | (u >> 6));
+			out[n++] = (char)(0x80 | (u & 0x3F));
+		} else {
+			out[n++] = (char)(0xE0 | (u >> 12));
+			out[n++] = (char)(0x80 | ((u >> 6) & 0x3F));
+			out[n++] = (char)(0x80 | (u & 0x3F));
+		}
+	}
+	out[n] = '\0';
+}
+
+/* DOS date/time (local, taken as UTC) as nanoseconds since 1970. */
+static int64_t dos_time_ns(unsigned date, unsigned time)
+{
+	static const unsigned short before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+	int y = 1980 + (date >> 9), m = (date >> 5) & 15, d = date & 31;
+	long days;
+
+	if (m < 1 || m > 12 || d < 1) {
+		return 0;
+	}
+	days = (long)(y - 1970) * 365 + (y - 1969) / 4 + before[m - 1] + d - 1;
+	if (m > 2 && y % 4 == 0) {
+		days++;
+	}
+	return ((int64_t)days * 86400L + (time >> 11) * 3600L + ((time >> 5) & 63) * 60L + (time & 31) * 2)
+	       * 1000000000LL;
+}
+
+static void fill_info(tx_t *t, int is_dir, uint32_t size, unsigned date, unsigned time)
+{
+	int64_t ns = dos_time_ns(date, time);
+	unsigned k;
+
+	for (k = 0; k < SHCL_FSINFO_SIZE; k++) {
+		t->info[k] = 0;
+	}
+	if (is_dir) {
+		size = 0;
+	}
+	*(uint64_t __far *)(t->info + 0) = size;
+	*(uint64_t __far *)(t->info + 8) = size;
+	for (k = 16; k <= 40; k += 8) {     /* access, modification, change, birth */
+		*(int64_t __far *)(t->info + k) = ns;
+	}
+	*(uint32_t __far *)(t->info + SHCL_FSINFO_MODE_OFF) =
+	    is_dir ? (SHCL_FS_TYPE_DIR | 0755) : (SHCL_FS_TYPE_FILE | 0644);
+}
+
+/* Puts a near UTF-8 string into the name buffer; returns its size with NUL. */
+static uint32_t set_name(tx_t *t, const char *s)
+{
+	uint32_t n = 0;
+
+	while (s[n] && n < NAME_MAX_UTF8 - 1) {
+		t->name[n] = s[n];
+		n++;
+	}
+	t->name[n] = '\0';
+	return n + 1;
+}
+
+/* Maps a transfer path ("NAME/SUB/FILE.TXT", in path buffer) to a DOS path.
+ * Returns 0, or a VERR_ status. */
+static int32_t map_path(tx_t *t, char *dos)
+{
+	char comp[NAME_MAX_UTF8];
+	const char __far *p = t->path;
+	unsigned i, n;
+	int first = 1;
+
+	dos[0] = '\0';
+	while (*p) {
+		n = 0;
+		while (*p && *p != '/' && *p != '\\') {
+			if (n < sizeof(comp) - 1) {
+				comp[n++] = *p;
+			}
+			p++;
+		}
+		comp[n] = '\0';
+		if (*p) {
+			p++;
+		}
+		if (!n) {
+			continue;
+		}
+		if (!strcmp(comp, ".") || !strcmp(comp, "..")) {
+			return VERR_ACCESS_DENIED;
+		}
+		if (first) {
+			for (i = 0; i < t->nroots && strcmp(t->roots[i].name, comp); i++) {
+			}
+			if (i == t->nroots) {
+				return VERR_PATH_NOT_FOUND;
+			}
+			strcpy(dos, t->roots[i].dos);
+			first = 0;
+		} else {
+			/* Back to the code page; these names came from DOS. */
+			char part[13];
+			const char __far *q = (const char __far *)comp;
+			unsigned m = 0;
+
+			while (*q && m < 12) {
+				uint16_t u = utf8_next(&q);
+				uint8_t b = uni_to_cp(t->cp, u);
+
+				if (cp_to_uni(t->cp, b) != u || b < 0x20) {
+					return VERR_PATH_NOT_FOUND;
+				}
+				part[m++] = (char)b;
+			}
+			part[m] = '\0';
+			if (*q || strlen(dos) + m + 2 > DOS_PATH_MAX) {
+				return VERR_PATH_NOT_FOUND;
+			}
+			strcat(dos, "\\");
+			strcat(dos, part);
+		}
+	}
+	return first ? VERR_PATH_NOT_FOUND : 0;
+}
+
+static int is_dot(const char *n)
+{
+	return !strcmp(n, ".") || !strcmp(n, "..");
+}
+
+#define FIND_ATTRS (_A_NORMAL | _A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_SUBDIR | _A_ARCH)
+
+/* Adds the files named by one argument (wildcards allowed). */
+static int add_roots(tx_t *t, const char *arg)
+{
+	struct find_t f;
+	char dir[DOS_PATH_MAX + 1];
+	const char *slash = 0, *c;
+	unsigned found = 0;
+
+	for (c = arg; *c; c++) {
+		if (*c == '\\' || *c == '/' || *c == ':') {
+			slash = c;
+		}
+	}
+	if (slash && (size_t)(slash - arg + 1) > DOS_PATH_MAX) {
+		return -1;
+	}
+	if (slash) {
+		memcpy(dir, arg, (size_t)(slash - arg + 1));
+		dir[slash - arg + 1] = '\0';
+	} else {
+		dir[0] = '\0';
+	}
+	if (_dos_findfirst(arg, FIND_ATTRS, &f) != 0) {
+		fprintf(stderr, "VBCLIP: %s not found\n", arg);
+		return -1;
+	}
+	do {
+		root_t *r;
+		unsigned k;
+
+		if (is_dot(f.name)) {
+			continue;
+		}
+		if (t->nroots == MAX_ROOTS) {
+			fprintf(stderr, "VBCLIP: more than %u items; the rest are left out\n", MAX_ROOTS);
+			break;
+		}
+		r = &t->roots[t->nroots];
+		dos_to_utf8(t->cp, f.name, r->name, sizeof(r->name));
+		for (k = 0; k < t->nroots && strcmp(t->roots[k].name, r->name); k++) {
+		}
+		if (k < t->nroots) {
+			continue;                   /* same name twice */
+		}
+		if (strlen(dir) + strlen(f.name) > DOS_PATH_MAX) {
+			continue;
+		}
+		sprintf(r->dos, "%s%s", dir, f.name);
+		r->is_dir = (f.attrib & _A_SUBDIR) != 0;
+		r->size = f.size;
+		r->date = f.wr_date;
+		r->time = f.wr_time;
+		t->nroots++;
+		found++;
+	} while (_dos_findnext(&f) == 0);
+	return found ? 0 : -1;
+}
+
+static void close_all(tx_t *t)
+{
+	unsigned k;
+
+	for (k = 0; k < MAX_OBJS; k++) {
+		if (t->objs[k] >= 0) {
+			_dos_close(t->objs[k]);
+			t->objs[k] = -1;
+		}
+	}
+	for (k = 0; k < MAX_LISTS; k++) {
+		t->lists[k].used = 0;
+	}
+}
+
+/* Next entry of a folder listing (skipping . and ..); 0 when none left. */
+static int list_next(list_t *l)
+{
+	int rc;
+
+	do {
+		if (!l->started) {
+			rc = _dos_findfirst(l->pattern, FIND_ATTRS, &l->f);
+			l->started = 1;
+		} else {
+			rc = _dos_findnext(&l->f);
+		}
+		if (rc != 0) {
+			return 0;
+		}
+	} while (is_dot(l->f.name));
+	return 1;
+}
+
+/* Handles one host message.  Returns 0 to go on, 1 to stop serving. */
+static int serve_msg(tx_t *t, uint32_t msg, uint32_t cparms, int grace)
+{
+	uint64_t ctx = 0, h = 0;
+	int32_t rc;
+	char dos[DOS_PATH_MAX + 14];
+	unsigned k;
+
+	switch (msg) {
+	case SHCL_MSG_FORMATS_REPORT: {
+		uint32_t f = 0;
+
+		shcl_get_formats(&t->s, &f);
+		if (f && !grace) {
+			if (!t->quiet) {
+				puts("Something else was copied on the host.");
+			}
+			return 1;
+		}
+		return 0;
+	}
+
+	case SHCL_MSG_READ_DATA_CID: {
+		uint32_t fmt = 0, n = 0;
+
+		if (shcl_get_read_data(&t->s, &fmt) < 0) {
+			return 0;
+		}
+		if (fmt & SHCL_FMT_URI_LIST) {
+			/* The host wants the list itself first; any non-empty text
+			 * does.  Names, one per line. */
+			char __far *d = (char __far *)lin_ptr(t->data_lin);
+
+			for (k = 0; k < t->nroots; k++) {
+				const char *s = t->roots[k].name;
+
+				while (*s && n < DATA_CHUNK - 4) {
+					d[n++] = *s++;
+				}
+				d[n++] = '\r';
+				d[n++] = '\n';
+			}
+			d[n++] = '\0';
+			shcl_write(&t->s, SHCL_FMT_URI_LIST, t->data_lin, n);
+		} else {
+			shcl_write(&t->s, fmt, 0, 0);
+		}
+		return 0;
+	}
+
+	case SHCL_MSG_TRANSFER_STATUS: {
+		uint32_t dir, status;
+		int32_t trc;
+
+		if (shcltx_get_status(&t->s, &ctx, &dir, &status, &trc) < 0) {
+			return 0;
+		}
+		switch (status) {
+		case SHCL_TX_INITIALIZED:
+			close_all(t);
+			shcltx_reply_status(&t->s, ctx, SHCL_TX_INITIALIZED, 0);
+			break;
+		case SHCL_TX_STARTED:
+			shcltx_reply_status(&t->s, ctx, SHCL_TX_STARTED, 0);
+			break;
+		case SHCL_TX_ERROR:
+			if (!t->quiet) {
+				printf("The host reported an error: %s\n", shcl_strerror(trc));
+			}
+			close_all(t);
+			break;
+		default:                        /* completed, cancelled ... */
+			close_all(t);
+			break;
+		}
+		return 0;
+	}
+
+	case SHCL_MSG_ROOT_LIST_HDR_READ:
+		if (shcltx_get_root_hdr_req(&t->s, &ctx) >= 0) {
+			shcltx_root_count_write(&t->s, ctx, t->nroots);
+		}
+		return 0;
+
+	case SHCL_MSG_ROOT_LIST_ENTRY_READ: {
+		uint32_t idx;
+		root_t *r;
+
+		if (shcltx_get_root_entry_req(&t->s, &ctx, &idx) < 0) {
+			return 0;
+		}
+		if (idx >= t->nroots) {
+			idx = 0;                    /* shouldn't happen */
+		}
+		r = &t->roots[idx];
+		fill_info(t, r->is_dir, r->size, r->date, r->time);
+		shcltx_root_entry_write(&t->s, ctx, idx, t->name_lin, set_name(t, r->name), t->info_lin);
+		return 0;
+	}
+
+	case SHCL_MSG_LIST_OPEN:
+		t->path[0] = '\0';
+		if (shcltx_get_list_open(&t->s, &ctx, t->path_lin, PATH_MAX_UTF8, t->filter_lin, 256) < 0) {
+			return 0;
+		}
+		t->path[PATH_MAX_UTF8 - 1] = '\0';
+		rc = map_path(t, dos);
+		for (k = 0; k < MAX_LISTS && t->lists[k].used; k++) {
+		}
+		if (rc >= 0 && k == MAX_LISTS) {
+			rc = VERR_RESOURCE_BUSY;
+		}
+		if (rc >= 0) {
+			list_t *l = &t->lists[k];
+
+			sprintf(l->pattern, "%s\\*.*", dos);
+			l->used = 1;
+			l->started = 0;
+			l->count = 0;
+			while (list_next(l)) {
+				l->count++;
+			}
+			l->started = 0;
+			h = k + 1;
+		}
+		shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_LIST_OPEN, rc, h);
+		return 0;
+
+	case SHCL_MSG_LIST_HDR_READ:
+		if (shcltx_get_handle_req(&t->s, msg, &ctx, &h) >= 0) {
+			uint32_t count = (h >= 1 && h <= MAX_LISTS && t->lists[h - 1].used) ? t->lists[h - 1].count : 0;
+
+			shcltx_list_hdr_write(&t->s, ctx, h, count, 0);
+		}
+		return 0;
+
+	case SHCL_MSG_LIST_ENTRY_READ:
+		if (shcltx_get_handle_req(&t->s, msg, &ctx, &h) >= 0) {
+			list_t *l = (h >= 1 && h <= MAX_LISTS && t->lists[h - 1].used) ? &t->lists[h - 1] : 0;
+			char un[ROOT_NAME_MAX];
+
+			if (l && list_next(l)) {
+				dos_to_utf8(t->cp, l->f.name, un, sizeof(un));
+				fill_info(t, (l->f.attrib & _A_SUBDIR) != 0, l->f.size, l->f.wr_date, l->f.wr_time);
+				shcltx_list_entry_write(&t->s, ctx, h, t->name_lin, set_name(t, un), t->info_lin);
+			} else {
+				shcltx_reply_status(&t->s, ctx, SHCL_TX_ERROR, VERR_NO_MORE_FILES);
+			}
+		}
+		return 0;
+
+	case SHCL_MSG_LIST_CLOSE:
+		if (shcltx_get_handle_req(&t->s, msg, &ctx, &h) >= 0) {
+			if (h >= 1 && h <= MAX_LISTS) {
+				t->lists[h - 1].used = 0;
+			}
+			shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_LIST_CLOSE, 0, h);
+		}
+		return 0;
+
+	case SHCL_MSG_OBJ_OPEN:
+		t->path[0] = '\0';
+		if (shcltx_get_obj_open(&t->s, &ctx, t->path_lin, PATH_MAX_UTF8) < 0) {
+			return 0;
+		}
+		t->path[PATH_MAX_UTF8 - 1] = '\0';
+		rc = map_path(t, dos);
+		for (k = 0; k < MAX_OBJS && t->objs[k] >= 0; k++) {
+		}
+		if (rc >= 0 && k == MAX_OBJS) {
+			rc = VERR_RESOURCE_BUSY;
+		}
+		if (rc >= 0) {
+			int fd;
+
+			if (_dos_open(dos, O_RDONLY, &fd) != 0) {
+				rc = VERR_FILE_NOT_FOUND;
+			} else {
+				t->objs[k] = fd;
+				h = k + 1;
+				t->files_sent++;
+				if (!t->quiet) {
+					printf("  sending %s\n", dos);
+				}
+			}
+		}
+		shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_OBJ_OPEN, rc, h);
+		return 0;
+
+	case SHCL_MSG_OBJ_READ: {
+		uint32_t cb = 0;
+		unsigned got = 0;
+
+		if (shcltx_get_obj_read(&t->s, &ctx, &h, &cb) < 0) {
+			return 0;
+		}
+		if (cb > DATA_CHUNK) {
+			cb = DATA_CHUNK;
+		}
+		if (h >= 1 && h <= MAX_OBJS && t->objs[h - 1] >= 0 && cb) {
+			if (_dos_read(t->objs[h - 1], lin_ptr(t->data_lin), (unsigned)cb, &got) != 0) {
+				got = 0;
+			}
+		}
+		t->bytes_sent += got;
+		shcltx_obj_write(&t->s, ctx, h, t->data_lin, got);
+		return 0;
+	}
+
+	case SHCL_MSG_OBJ_CLOSE:
+		if (shcltx_get_handle_req(&t->s, msg, &ctx, &h) >= 0) {
+			if (h >= 1 && h <= MAX_OBJS && t->objs[h - 1] >= 0) {
+				_dos_close(t->objs[h - 1]);
+				t->objs[h - 1] = -1;
+			}
+			shcltx_reply_handle(&t->s, ctx, SHCL_REPLY_OBJ_CLOSE, 0, h);
+		}
+		return 0;
+
+	case SHCL_MSG_QUIT:
+		return 1;
+
+	default:
+		shcl_skip(&t->s, msg, cparms);
+		return 0;
+	}
+}
+
+static int key_hit(volatile int *brk)
+{
+	union REGS r;
+
+	if (brk && *brk) {
+		return 1;
+	}
+	r.h.ah = 0x01;                      /* keystroke waiting? */
+	int86(0x16, &r, &r);
+	if (r.x.cflag & INTR_ZF) {
+		return 0;
+	}
+	r.h.ah = 0x00;
+	int86(0x16, &r, &r);
+	return 1;
+}
+
+int files_send(const vbfiles_opts_t *o, int argc, char **argv)
+{
+	static tx_t t;
+	uint32_t start, msg, cparms;
+	int32_t rc;
+	int i, result = FILES_OK;
+	unsigned k;
+
+	memset(&t, 0, sizeof(t));
+	t.cp = o->cp;
+	t.quiet = o->quiet;
+	t.brk = o->brk;
+	for (k = 0; k < MAX_OBJS; k++) {
+		t.objs[k] = -1;
+	}
+	for (i = 0; i < argc; i++) {
+		if (add_roots(&t, argv[i]) < 0) {
+			return FILES_ERROR;
+		}
+	}
+	if (!t.nroots) {
+		fputs("VBCLIP: nothing to send\n", stderr);
+		return FILES_ERROR;
+	}
+
+	t.blk = dos_alloc(NAME_MAX_UTF8 + SHCL_FSINFO_SIZE + PATH_MAX_UTF8 + 256 + DATA_CHUNK);
+	if (!t.blk) {
+		fputs("VBCLIP: not enough memory\n", stderr);
+		return FILES_ERROR;
+	}
+	t.name_lin = t.blk;
+	t.info_lin = t.name_lin + NAME_MAX_UTF8;
+	t.path_lin = t.info_lin + SHCL_FSINFO_SIZE;
+	t.filter_lin = t.path_lin + PATH_MAX_UTF8;
+	t.data_lin = t.filter_lin + 256;
+	t.name = (char __far *)lin_ptr(t.name_lin);
+	t.info = (uint8_t __far *)lin_ptr(t.info_lin);
+	t.path = (char __far *)lin_ptr(t.path_lin);
+
+	rc = shcl_open_ex(&t.s, SHCL_GF_CONTEXT_ID | SHCL_GF_TRANSFERS);
+	if (rc < 0) {
+		err_out("connecting", rc);
+		dos_free(t.blk);
+		return FILES_ERROR;
+	}
+	if (t.s.legacy || !(t.s.host_features & SHCL_HF_TRANSFERS)) {
+		fputs("VBCLIP: this VirtualBox can't transfer files (needs 7.1 or later)\n", stderr);
+		result = FILES_ERROR;
+		goto out;
+	}
+
+	/* Drop what the host queued on connect (its own clipboard report). */
+	for (k = 0; k < 16 && shcl_peek(&t.s, &msg, &cparms) >= 0; k++) {
+		if (msg == SHCL_MSG_FORMATS_REPORT) {
+			uint32_t f;
+
+			shcl_get_formats(&t.s, &f);
+		} else {
+			shcl_skip(&t.s, msg, cparms);
+		}
+	}
+
+	rc = shcl_report_formats(&t.s, SHCL_FMT_URI_LIST);
+	if (rc < 0) {
+		err_out("offering the files", rc);
+		result = FILES_ERROR;
+		goto out;
+	}
+	if (!t.quiet) {
+		printf("%u item(s) on the host clipboard.  Paste them in the host's file\n"
+		       "manager, then press a key here when it has finished.\n", t.nroots);
+	}
+
+	start = ticks();
+	while (!key_hit(t.brk)) {
+		if (shcl_peek(&t.s, &msg, &cparms) < 0) {
+			vbox_idle();
+			continue;
+		}
+		if (serve_msg(&t, msg, cparms, ticks() - start < 18)) {
+			break;
+		}
+	}
+	close_all(&t);
+	if (!t.quiet) {
+		printf("%lu file(s) sent, %lu bytes\n", t.files_sent, (unsigned long)t.bytes_sent);
+	}
+
+out:
+	shcl_close(&t.s);
+	dos_free(t.blk);
 	return result;
 }

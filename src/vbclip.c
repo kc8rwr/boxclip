@@ -8,6 +8,7 @@
  *   VBCLIP /P > FILE.TXT  paste the host clipboard into a file
  *   VBCLIP /P             show the host clipboard
  *   VBCLIP /F             save files copied on the host here (/L lists them)
+ *   VBCLIP /F FILES...    put DOS files on the host clipboard
  *
  * Under the hood this is the guest half of VirtualBox's Shared Clipboard
  * service, reached over HGCM like the official Guest Additions do.
@@ -74,6 +75,7 @@ static void usage(void)
 		"  VBCLIP /P > file     Paste the host clipboard into a file\n"
 		"  VBCLIP /F            Save files copied on the host into this directory\n"
 		"  VBCLIP /F /L         List the files copied on the host\n"
+		"  VBCLIP /F files...   Put DOS files/folders on the host clipboard\n"
 		"\n"
 		"  /O      With /F: replace existing files\n"
 		"  /W      Use the Windows clipboard instead of the host's (DOS box)\n"
@@ -736,13 +738,18 @@ static int do_copy(void)
 int main(int argc, char **argv)
 {
 	int paste = 0, files = 0, list = 0, overwrite = 0;
-	int i;
+	int i, nnames = 0;
+	char **names = (char **)malloc(sizeof(char *) * (argc + 1));
 
 	g_cpnum = 0;
 	for (i = 1; i < argc; i++) {
 		const char *a = argv[i];
 
 		if (a[0] != '/' && a[0] != '-') {
+			if (names) {
+				names[nnames++] = argv[i];  /* file names for /F */
+				continue;
+			}
 			usage();
 			return EXIT_ERROR;
 		}
@@ -786,6 +793,10 @@ int main(int argc, char **argv)
 		g_cp = cp_table(437);
 	}
 
+	if (nnames && !files) {
+		usage();
+		return EXIT_ERROR;
+	}
 	if (files || list) {
 		vbfiles_opts_t o;
 
@@ -795,7 +806,7 @@ int main(int argc, char **argv)
 		o.overwrite = overwrite;
 		o.quiet = g_quiet;
 		o.brk = &g_break;
-		return files_receive(&o);
+		return nnames ? files_send(&o, nnames, names) : files_receive(&o);
 	}
 	return paste ? do_paste() : do_copy();
 }
