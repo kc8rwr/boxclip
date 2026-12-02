@@ -22,7 +22,7 @@ DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
 WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
 DOSOBJS = vbclip.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
-WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob cptab.wob
+WINOBJS = vbclipw.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob cptab.wob
 
 .EXTENSIONS:
 .EXTENSIONS: .exe .obj .wob .c .h

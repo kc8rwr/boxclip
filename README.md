@@ -1,14 +1,15 @@
 # VBCLIP: VirtualBox shared clipboard for DOS and Windows 3.1 guests
 
-**Copy and paste text between a DOS or Windows 3.1 virtual machine and the
-VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
+**Copy and paste text and pictures between a DOS or Windows 3.1 virtual
+machine and the VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
 for DOS or Windows 3.x; VBCLIP fills the clipboard part of that gap.  No
 Guest Additions, network or TSR needed.
 
 * **VBCLIP.EXE** for MS-DOS: `dir | VBCLIP` copies to the host clipboard,
   `VBCLIP /P > FILE.TXT` pastes from it
 * **VBCLIPW.EXE** for Windows 3.1 / Windows for Workgroups 3.11: shares the
-  clipboard automatically -- copy in Windows, paste on the host, and back
+  clipboard automatically -- text and images (screenshots, Paintbrush
+  pictures) -- copy in Windows, paste on the host, and back
 * Converts Unicode to and from DOS and Windows code pages (437, 850, 1252, ...)
 * Handles big pastes (megabytes) through XMS in plain DOS
 * Open source (GPL), built with Open Watcom
@@ -62,8 +63,14 @@ scrolling megabytes past is slow (`COPY BIG.TXT CON` is just as slow).
 the way Guest Additions do on newer Windows:
 
 * Copy text in any Windows program, paste it on the host.
-* Copy on the host, paste in any Windows program.  The text is fetched from
-  the host only when a program actually pastes.
+* Copy on the host, paste in any Windows program.  Nothing is fetched from
+  the host until a program actually pastes.
+* Pictures work both ways too: copy a screenshot on the host and paste it
+  into Paintbrush or Write, or copy from Paintbrush and paste into GIMP or
+  LibreOffice on the host.  Host images are converted to the bitmap forms
+  Windows 3.1 understands (24-bit or palette, transparency blended over
+  white).  On a Linux host the source program must offer BMP alongside PNG,
+  which GTK and Qt programs normally do.
 
 Start it from the `load=` line in `WIN.INI` (or the StartUp group).  It has
 no window; `VBCLIPW /U` unloads it and `VBCLIPW /S` shows whether it is
@@ -133,7 +140,8 @@ host writing to the wrong memory.
   open until the VM restarts -- harmless on VirtualBox 7.2, but on hosts that
   allow only one clipboard client it would lock others out.  VBCLIP catches
   Ctrl-C and Ctrl-Break to avoid this.
-* Text only; images and files are not supported yet.
+* Text and pictures only; files are not supported yet.  VBCLIP (DOS) is
+  text only.
 * VBCLIPW needs Windows 3.1 or later in 386 enhanced mode (standard mode
   should work but is untested).
 * When VBCLIP falls back to the Windows clipboard (hosts that allow only one
@@ -150,6 +158,8 @@ wmake vbclipw.exe     # just the Windows agent
 ```
 
 `tools/gencp.py` regenerates `src/cptab.c` from Python's code page tables.
+`tests/test_dib.py` tests the image converter natively (needs gcc and
+Pillow; ImageMagick adds more cases).
 `tools/mkdist.sh` builds the release zip.
 
 For shells that can't redirect standard error (DOSBox), build with
@@ -169,6 +179,7 @@ the official Guest Additions use.
 | `src/plat_w16.c` | Windows: the same through DPMI, request area from GlobalDosAlloc, page-locked buffers |
 | `src/shcl.c`   | Shared Clipboard protocol: features, peek/get, read/write, cancel |
 | `src/xlat.c`   | Code page conversion |
+| `src/dib.c`    | Converts host images to bitmaps Windows 3.1 can use |
 | `src/dosmem.c` | DOS memory blocks addressed by linear address |
 | `src/winclip.c` | The Windows clipboard from a DOS box (INT 2Fh/17xxh) |
 | `src/xms.c`    | XMS blocks for big pastes, and detecting where XMS can't be trusted |

@@ -5,7 +5,7 @@
  *
  * A hidden window that
  *   - sits in the clipboard viewer chain and tells the host whenever a
- *     Windows program puts text on the clipboard;
+ *     Windows program puts text or a picture on the clipboard;
  *   - when the host's clipboard changes, takes ownership of the Windows
  *     clipboard with *delayed rendering*, so the text is only fetched from
  *     the host when a program actually pastes it;
@@ -28,10 +28,11 @@
 #include "shcl.h"
 #include "xlat.h"
 #include "plat_w16.h"
+#include "dib.h"
 
 #define APP_NAME        "VBCLIPW"
 #define APP_TITLE       "VBCLIP clipboard agent"
-#define APP_VERSION     "1.1"
+#define APP_VERSION     "1.2"
 #define CLASS_NAME      "VBClipAgent"
 
 #define TIMER_ID        1
@@ -101,7 +102,7 @@ static int32_t report_formats(uint32_t formats)
 	}
 }
 
-static int32_t read_host_text(wbuf_t *b, uint32_t *needed)
+static int32_t read_host(uint32_t fmt, wbuf_t *b, uint32_t *needed)
 {
 	uint32_t cb = 4096;
 	int32_t rc = VERR_NO_DATA;
@@ -115,7 +116,7 @@ static int32_t read_host_text(wbuf_t *b, uint32_t *needed)
 		}
 		start = GetTickCount();
 		for (;;) {
-			rc = shcl_read(&g_s, SHCL_FMT_UNICODETEXT, b->lin, b->cb, needed);
+			rc = shcl_read(&g_s, fmt, b->lin, b->cb, needed);
 			if (rc != VERR_TRY_AGAIN || GetTickCount() - start > BUSY_RETRY_MS) {
 				break;
 			}
@@ -146,7 +147,7 @@ static HGLOBAL render_host_text(void)
 	uint16_t prev;
 	HGLOBAL h;
 
-	if (!g_connected || read_host_text(&b, &needed) < 0) {
+	if (!g_connected || read_host(SHCL_FMT_UNICODETEXT, &b, &needed) < 0) {
 		return 0;
 	}
 	units = needed / 2;
@@ -201,17 +202,86 @@ static HGLOBAL render_host_text(void)
 	return h;
 }
 
+/* Fetches the host image and returns it as a CF_DIB global block in the
+ * classic form Windows 3.1 understands, or 0. */
+static HGLOBAL render_host_dib(void)
+{
+	wbuf_t b;
+	uint32_t needed = 0, outcb;
+	HGLOBAL h;
+	uint8_t __huge *out;
+
+	if (!g_connected || read_host(SHCL_FMT_BITMAP, &b, &needed) < 0) {
+		return 0;
+	}
+	if (needed > b.cb || dib_normalized_size(b.p, needed, &outcb)) {
+		wbuf_free(&b);
+		return 0;
+	}
+	h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, outcb);
+	if (!h) {
+		wbuf_free(&b);
+		return 0;
+	}
+	out = (uint8_t __huge *)GlobalLock(h);
+	if (dib_normalize(b.p, needed, out)) {
+		GlobalUnlock(h);
+		GlobalFree(h);
+		wbuf_free(&b);
+		return 0;
+	}
+	GlobalUnlock(h);
+	wbuf_free(&b);
+	return h;
+}
+
+/* The same image as a device-dependent bitmap (CF_BITMAP), which is what
+ * many Windows 3.1 programs (Paintbrush among them) paste.  Windows 3.1 does
+ * not convert between CF_DIB and CF_BITMAP by itself. */
+static HBITMAP render_host_bitmap(void)
+{
+	HGLOBAL hdib = render_host_dib();
+	BITMAPINFOHEADER FAR *bih;
+	uint8_t __huge *bits;
+	HBITMAP hbm;
+	HDC hdc;
+
+	if (!hdib) {
+		return 0;
+	}
+	bih = (BITMAPINFOHEADER FAR *)GlobalLock(hdib);
+	bits = (uint8_t __huge *)bih + bih->biSize + bih->biClrUsed * sizeof(RGBQUAD);
+	hdc = GetDC(0);
+	hbm = CreateDIBitmap(hdc, bih, CBM_INIT, (void __far *)bits,
+	                     (BITMAPINFO FAR *)bih, DIB_RGB_COLORS);
+	ReleaseDC(0, hdc);
+	GlobalUnlock(hdib);
+	GlobalFree(hdib);
+	return hbm;
+}
+
+static uint32_t g_host_formats;         /* formats we offered for the host */
+static uint32_t g_pending_formats;
+
 /* The host has new clipboard contents: own the Windows clipboard with
  * delayed rendering so nothing is transferred until someone pastes. */
-static void take_host_text(void)
+static void take_host(uint32_t formats)
 {
 	if (!OpenClipboard(g_hwnd)) {
 		g_take_pending = TRUE;          /* someone has it open; retry */
+		g_pending_formats = formats;
 		return;
 	}
 	g_take_pending = FALSE;
 	EmptyClipboard();
-	SetClipboardData(CF_TEXT, 0);
+	g_host_formats = formats;
+	if (formats & SHCL_FMT_UNICODETEXT) {
+		SetClipboardData(CF_TEXT, 0);
+	}
+	if (formats & SHCL_FMT_BITMAP) {
+		SetClipboardData(CF_DIB, 0);
+		SetClipboardData(CF_BITMAP, 0);
+	}
 	CloseClipboard();
 }
 
@@ -227,42 +297,31 @@ static void report_windows_clipboard(void)
 	if (IsClipboardFormatAvailable(CF_TEXT) || IsClipboardFormatAvailable(CF_OEMTEXT)) {
 		formats |= SHCL_FMT_UNICODETEXT;
 	}
+	if (IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_BITMAP)) {
+		formats |= SHCL_FMT_BITMAP;
+	}
 	/* An empty report is fine: the host ignores it unless the guest owned
 	 * the host clipboard, in which case it correctly clears it. */
 	if (formats) {
 		g_offered_at = GetTickCount();
 	}
 	if (report_formats(formats) == VERR_INVALID_CLIENT_ID) {
-		disconnect("host forgot us (offering text)", VERR_INVALID_CLIENT_ID);
+		disconnect("host forgot us (offering data)", VERR_INVALID_CLIENT_ID);
 	}
 }
 
-static void answer_host_read(uint32_t fmt)
+/* Text for the host, from CF_TEXT (clipboard already open).  Writes the
+ * UTF-16 into b; returns the byte count, or 0 if there is none. */
+static uint32_t guest_text(wbuf_t *b)
 {
-	wbuf_t b;
-	HGLOBAL h;
-	const char __huge *src;
+	HGLOBAL h = GetClipboardData(CF_TEXT);
+	const char __huge *src = h ? (const char __huge *)GlobalLock(h) : 0;
 	uint32_t size, len, i, units;
 	uint16_t __huge *dst;
 	char prev;
 
-	memset(&b, 0, sizeof(b));
-
-	/* Never ask ourselves: if we own the clipboard the data is the host's,
-	 * and rendering it would mean reading from the host while it waits
-	 * for us. */
-	if (!(fmt & SHCL_FMT_UNICODETEXT) || GetClipboardOwner() == g_hwnd ||
-	    !OpenClipboard(g_hwnd)) {
-		shcl_write(&g_s, fmt, b.lin, 0);
-		return;
-	}
-
-	h = GetClipboardData(CF_TEXT);
-	src = h ? (const char __huge *)GlobalLock(h) : 0;
 	if (!src) {
-		CloseClipboard();
-		shcl_write(&g_s, SHCL_FMT_UNICODETEXT, 0, 0);
-		return;
+		return 0;
 	}
 	size = GlobalSize(h);
 	for (len = 0; len < size && src[len]; len++) {
@@ -278,23 +337,120 @@ static void answer_host_read(uint32_t fmt)
 		units++;
 		prev = src[i];
 	}
-
-	if (wbuf_alloc(&b, units * 2) == 0) {
-		dst = (uint16_t __huge *)b.p;
-		prev = 0;
-		for (i = 0; i < len; i++) {
-			if (src[i] == '\n' && prev != '\r') {
-				*dst++ = 0x0D;
-			}
-			*dst++ = cp_to_uni(g_cp, (uint8_t)src[i]);
-			prev = src[i];
-		}
-		*dst = 0;
+	if (wbuf_alloc(b, units * 2)) {
+		GlobalUnlock(h);
+		return 0;
 	}
+	dst = (uint16_t __huge *)b->p;
+	prev = 0;
+	for (i = 0; i < len; i++) {
+		if (src[i] == '\n' && prev != '\r') {
+			*dst++ = 0x0D;
+		}
+		*dst++ = cp_to_uni(g_cp, (uint8_t)src[i]);
+		prev = src[i];
+	}
+	*dst = 0;
 	GlobalUnlock(h);
-	CloseClipboard();
+	return units * 2;
+}
 
-	shcl_write(&g_s, SHCL_FMT_UNICODETEXT, b.lin, b.h ? units * 2 : 0);
+/* An image for the host as a packed DIB (clipboard already open): CF_DIB as
+ * it is, or CF_BITMAP converted with GetDIBits.  Returns the byte count. */
+static uint32_t guest_dib(wbuf_t *b)
+{
+	if (IsClipboardFormatAvailable(CF_DIB)) {
+		HGLOBAL h = GetClipboardData(CF_DIB);
+		const uint8_t __huge *src = h ? (const uint8_t __huge *)GlobalLock(h) : 0;
+		uint32_t n, i;
+
+		if (!src) {
+			return 0;
+		}
+		n = dib_packed_size(src, GlobalSize(h));
+		if (!n || wbuf_alloc(b, n)) {
+			GlobalUnlock(h);
+			return 0;
+		}
+		for (i = 0; i < n; i++) {
+			b->p[i] = src[i];
+		}
+		GlobalUnlock(h);
+		return n;
+	}
+
+	if (IsClipboardFormatAvailable(CF_BITMAP)) {
+		HBITMAP hbm = (HBITMAP)GetClipboardData(CF_BITMAP);
+		HPALETTE hpal = IsClipboardFormatAvailable(CF_PALETTE)
+		                ? (HPALETTE)GetClipboardData(CF_PALETTE) : 0;
+		HPALETTE oldpal = 0;
+		BITMAP bm;
+		BITMAPINFOHEADER FAR *bih;
+		uint32_t stride, total;
+		HDC hdc;
+		int lines;
+
+		if (!hbm || !GetObject(hbm, sizeof(bm), (LPSTR)&bm)) {
+			return 0;
+		}
+		/* 24 bits per pixel: no palette to get right, any display depth. */
+		stride = (((uint32_t)bm.bmWidth * 24 + 31) / 32) * 4;
+		total = sizeof(BITMAPINFOHEADER) + stride * (uint32_t)bm.bmHeight;
+		if (wbuf_alloc(b, total)) {
+			return 0;
+		}
+		bih = (BITMAPINFOHEADER FAR *)b->p;
+		bih->biSize = sizeof(BITMAPINFOHEADER);
+		bih->biWidth = bm.bmWidth;
+		bih->biHeight = bm.bmHeight;
+		bih->biPlanes = 1;
+		bih->biBitCount = 24;
+		bih->biCompression = BI_RGB;
+		bih->biSizeImage = stride * (uint32_t)bm.bmHeight;
+
+		hdc = GetDC(0);
+		if (hpal) {
+			oldpal = SelectPalette(hdc, hpal, FALSE);
+			RealizePalette(hdc);
+		}
+		lines = GetDIBits(hdc, hbm, 0, bm.bmHeight,
+		                  (void __far *)(b->p + sizeof(BITMAPINFOHEADER)),
+		                  (BITMAPINFO FAR *)bih, DIB_RGB_COLORS);
+		if (oldpal) {
+			SelectPalette(hdc, oldpal, FALSE);
+		}
+		ReleaseDC(0, hdc);
+		if (lines != bm.bmHeight) {
+			wbuf_free(b);
+			return 0;
+		}
+		return total;
+	}
+	return 0;
+}
+
+static void answer_host_read(uint32_t fmt)
+{
+	wbuf_t b;
+	uint32_t n = 0;
+
+	memset(&b, 0, sizeof(b));
+
+	/* Never ask ourselves: if we own the clipboard the data is the host's,
+	 * and rendering it would mean reading from the host while it waits
+	 * for us. */
+	if (GetClipboardOwner() != g_hwnd && OpenClipboard(g_hwnd)) {
+		if (fmt & SHCL_FMT_UNICODETEXT) {
+			fmt = SHCL_FMT_UNICODETEXT;
+			n = guest_text(&b);
+		} else if (fmt & SHCL_FMT_BITMAP) {
+			fmt = SHCL_FMT_BITMAP;
+			n = guest_dib(&b);
+		}
+		CloseClipboard();
+	}
+	/* Always answer, even with nothing, so the host isn't left waiting. */
+	shcl_write(&g_s, fmt, b.lin, n);
 	wbuf_free(&b);
 }
 
@@ -349,8 +505,9 @@ static void handle_host_message(uint32_t msg, uint32_t arg)
 		if (g_offered_at && GetTickCount() - g_offered_at < OFFER_GRACE_MS) {
 			break;
 		}
-		if (formats & SHCL_FMT_UNICODETEXT) {
-			take_host_text();
+		formats &= SHCL_FMT_UNICODETEXT | SHCL_FMT_BITMAP;
+		if (formats) {
+			take_host(formats);
 		}
 		break;
 
@@ -393,7 +550,7 @@ static void on_timer(void)
 	}
 
 	if (g_take_pending) {
-		take_host_text();
+		take_host(g_pending_formats);
 	}
 
 	for (n = 0; n < MAX_POLL_MSGS && g_connected && shcl_wait_done(&g_s); n++) {
@@ -463,22 +620,38 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		}
 		return 0;
 
-	case WM_RENDERFORMAT:
+	case WM_RENDERFORMAT: {
+		HANDLE h = 0;
+
 		if (wp == CF_TEXT) {
-			HGLOBAL h = render_host_text();
-			if (h) {
-				SetClipboardData(CF_TEXT, h);
-			}
+			h = render_host_text();
+		} else if (wp == CF_DIB) {
+			h = render_host_dib();
+		} else if (wp == CF_BITMAP) {
+			h = render_host_bitmap();
+		}
+		if (h) {
+			SetClipboardData(wp, h);
 		}
 		return 0;
+	}
 
 	case WM_RENDERALLFORMATS:
 		/* We're going away while owning the clipboard: hand over the real
 		 * text so it survives us. */
 		if (GetClipboardOwner() == hwnd && OpenClipboard(hwnd)) {
-			HGLOBAL h = render_host_text();
-			if (h) {
+			HANDLE h;
+
+			if ((g_host_formats & SHCL_FMT_UNICODETEXT) && (h = render_host_text()) != 0) {
 				SetClipboardData(CF_TEXT, h);
+			}
+			if (g_host_formats & SHCL_FMT_BITMAP) {
+				if ((h = render_host_dib()) != 0) {
+					SetClipboardData(CF_DIB, h);
+				}
+				if ((h = render_host_bitmap()) != 0) {
+					SetClipboardData(CF_BITMAP, h);
+				}
 			}
 			CloseClipboard();
 		}
@@ -546,7 +719,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	if (has_switch(cmd, '?')) {
 		MessageBox(0,
 		           "VBCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
-		           "the VirtualBox host (text).\n\n"
+		           "the VirtualBox host (text and pictures).\n\n"
 		           "Run these from File > Run, not a DOS box.\n\n"
 		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
 		           "VBCLIPW /U\tunload\n"
