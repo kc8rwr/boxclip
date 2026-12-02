@@ -1,5 +1,5 @@
 /*
- * VBPASTE - resident part: paste the VirtualBox host clipboard as keystrokes
+ * BOXPASTE - resident part: paste the VirtualBox host clipboard as keystrokes
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -107,10 +107,10 @@ static uint8_t win_enh_check(void);
 #define MARKER_TICKS 54
 #define MARKER_MAX   44
 
-static const char msg_no_text[]  = " VBPASTE: no text on host clipboard ";
-static const char msg_too_big[]  = " VBPASTE: too big for buffer, try /B:n ";
-static const char msg_no_host[]  = " VBPASTE: no host clipboard ";
-static const char msg_windows[]  = " VBPASTE: use the window's Edit > Paste ";
+static const char msg_no_text[]  = " BOXPASTE: no text on host clipboard ";
+static const char msg_too_big[]  = " BOXPASTE: too big for buffer, try /B:n ";
+static const char msg_no_host[]  = " BOXPASTE: no host clipboard ";
+static const char msg_windows[]  = " BOXPASTE: use the window's Edit > Paste ";
 
 static void marker_hide(void)
 {

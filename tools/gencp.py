@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Generates src/cptab.c: Unicode values for the upper half (0x80-0xFF) of the
-# DOS code pages VBCLIP knows about.  Uses Python's own codec tables.
+# DOS code pages BOXCLIP knows about.  Uses Python's own codec tables.
 #
 # Copyright (C) 2026 Leif Burrow
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -21,7 +21,7 @@ out.append("")
 def guard(cp):
 	# The DOS programs get the OEM pages; the Windows agent gets the ANSI
 	# ones for text and the OEM ones for file names.
-	return "#ifdef VBCLIP_WIN" if cp >= 1000 else "#if 1"
+	return "#ifdef BOXCLIP_WIN" if cp >= 1000 else "#if 1"
 
 for cp in PAGES:
 	codec = codecs.lookup("cp%d" % cp)

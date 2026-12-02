@@ -1,23 +1,23 @@
-VBCLIP 1.5 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
+BOXCLIP 1.5 - VirtualBox shared clipboard for DOS and Windows 3.1 guests
 ========================================================================
 
 Copy and paste text between a DOS or Windows 3.1 / WfW 3.11 virtual
 machine and the VirtualBox host clipboard, both ways.  VirtualBox has no
-Guest Additions for DOS or Windows 3.x; VBCLIP does the clipboard part.
+Guest Additions for DOS or Windows 3.x; BOXCLIP does the clipboard part.
 
-  VBCLIP.EXE    DOS command-line tool
-  VBPASTE.EXE   DOS TSR: press Ctrl+Alt+V to type the host clipboard
-  VBCLIPW.EXE   Windows 3.x agent: shares the clipboard automatically
+  BOXCLIP.EXE    DOS command-line tool
+  BOXPASTE.EXE   DOS TSR: press Ctrl+Alt+V to type the host clipboard
+  BOXCLIPW.EXE   Windows 3.x agent: shares the clipboard automatically
   INSTALL.EXE   sets it all up
 
 
 INSTALLING
 
 Run INSTALL from plain DOS (not from Windows).  It asks for a folder
-(default C:\VBCLIP), copies the files there, and then asks whether to add
-the folder to the PATH in AUTOEXEC.BAT, load VBPASTE from AUTOEXEC.BAT,
-and start VBCLIPW with Windows (load= in WIN.INI).  Originals are kept as
-AUTOEXEC.VBK and WIN.VBK; running it again updates rather than adds.
+(default C:\BOXCLIP), copies the files there, and then asks whether to add
+the folder to the PATH in AUTOEXEC.BAT, load BOXPASTE from AUTOEXEC.BAT,
+and start BOXCLIPW with Windows (load= in WIN.INI).  Originals are kept as
+AUTOEXEC.BXK and WIN.BXK; running it again updates rather than adds.
 
   INSTALL /Y            every default, no questions
   INSTALL /D:C:\DIR     install into C:\DIR
@@ -28,13 +28,13 @@ Restart afterwards.
 
 USAGE
 
-  command | VBCLIP     Copy the command's output to the host clipboard
-  VBCLIP < file        Copy a text file to the host clipboard
-  VBCLIP /P            Show what's on the host clipboard
-  VBCLIP /P > file     Paste the host clipboard into a file
-  VBCLIP /F            Save files copied on the host into this directory
-  VBCLIP /F /L         List the files copied on the host
-  VBCLIP /F files...   Put DOS files/folders on the host clipboard
+  command | BOXCLIP     Copy the command's output to the host clipboard
+  BOXCLIP < file        Copy a text file to the host clipboard
+  BOXCLIP /P            Show what's on the host clipboard
+  BOXCLIP /P > file     Paste the host clipboard into a file
+  BOXCLIP /F            Save files copied on the host into this directory
+  BOXCLIP /F /L         List the files copied on the host
+  BOXCLIP /F files...   Put DOS files/folders on the host clipboard
 
   /O      With /F: replace existing files
   /W      Use the Windows clipboard instead of the host's (DOS box)
@@ -51,24 +51,24 @@ USAGE
 COPYING
 
 The host asks the guest for the text at the moment something on the host
-pastes it.  So after "DIR | VBCLIP", VBCLIP stays until you press a key
+pastes it.  So after "DIR | BOXCLIP", BOXCLIP stays until you press a key
 (or something else is copied on the host).  Paste on the host first, then
 press a key in DOS.
 
 
 FILES FROM THE HOST (EXPERIMENTAL)
 
-(In Windows, VBCLIPW does this from its icon; see WINDOWS 3.X below.)
+(In Windows, BOXCLIPW does this from its icon; see WINDOWS 3.X below.)
 
-Copy files or folders in the host's file manager, then run VBCLIP /F:
+Copy files or folders in the host's file manager, then run BOXCLIP /F:
 they are saved into the current directory, folders included.  Long names
-get DOS 8.3 names (LONGFI~1.TXT).  VBCLIP /F /L only lists them.
+get DOS 8.3 names (LONGFI~1.TXT).  BOXCLIP /F /L only lists them.
 At the time of writing (VirtualBox 7.2.18, December 2026), VirtualBox on
 Linux hosts sends one copied item at a time (its manual says "one file per
 transfer"): copy a single file, or a folder holding several.  Later
 VirtualBox versions should lift this.
 
-VBCLIP /F FILE1 *.TXT DIR goes the other way: it offers the files on the
+BOXCLIP /F FILE1 *.TXT DIR goes the other way: it offers the files on the
 host clipboard.  Paste them in the host's file manager, then press a key.
 On a Linux host the file manager must fetch http:// links: Dolphin does,
 and Thunar, Nautilus, Nemo and Caja do through gvfs.  At the time of
@@ -84,23 +84,23 @@ Needs VirtualBox 7.1 or later with clipboard file transfers turned on
 and in the VM window: Devices > Shared Clipboard > File Transfers.
 
 
-PASTE INTO ANY DOS PROGRAM (VBPASTE.EXE)
+PASTE INTO ANY DOS PROGRAM (BOXPASTE.EXE)
 
-VBPASTE is a small TSR (about 7 KB plus its buffer) that loads itself into
+BOXPASTE is a small TSR (about 7 KB plus its buffer) that loads itself into
 upper memory when there is room.  Load it, then press Ctrl+Alt+V in any
 DOS program and the host clipboard is typed in.  Press the hotkey again to
 stop a long paste.
 
-  VBPASTE               load with Ctrl+Alt+V
-  VBPASTE /K:ALT+F12    another hotkey (CTRL, ALT, SHIFT + letter/digit/F-key)
-  VBPASTE /B:16         buffer in KB (2-48, default 8 = about 4000 characters)
-  VBPASTE /R:4          type more slowly (1-15 keys per tick)
-  VBPASTE /L            stay in conventional memory
-  VBPASTE /X:STRIP      characters the code page lacks: CONVERT/STRIP/RAW
-                        (run again while loaded to change it)
-  VBPASTE /U            unload
+  BOXPASTE               load with Ctrl+Alt+V
+  BOXPASTE /K:ALT+F12    another hotkey (CTRL, ALT, SHIFT + letter/digit/F-key)
+  BOXPASTE /B:16         buffer in KB (2-48, default 8 = about 4000 characters)
+  BOXPASTE /R:4          type more slowly (1-15 keys per tick)
+  BOXPASTE /L            stay in conventional memory
+  BOXPASTE /X:STRIP      characters the code page lacks: CONVERT/STRIP/RAW
+                         (run again while loaded to change it)
+  BOXPASTE /U            unload
 
-When nothing can be typed, VBPASTE beeps and shows the reason at the top
+When nothing can be typed, BOXPASTE beeps and shows the reason at the top
 right of the screen (no text on the host clipboard, text too big for the
 buffer, no host clipboard).  For plain DOS; in a Windows
 DOS box use the window's Edit > Paste instead.  If the hotkey does nothing,
@@ -108,9 +108,9 @@ a remote-desktop client or the host may be taking it: choose another
 with /K.
 
 
-WINDOWS 3.X (VBCLIPW.EXE)
+WINDOWS 3.X (BOXCLIPW.EXE)
 
-VBCLIPW keeps the Windows clipboard and the host clipboard in sync: copy
+BOXCLIPW keeps the Windows clipboard and the host clipboard in sync: copy
 in Windows and paste on the host, or the other way round.  Text,
 formatted text and pictures (for example a host screenshot into
 Paintbrush, or a Paintbrush picture into a host graphics program).
@@ -126,40 +126,40 @@ only; copy a picture on its own to paste it.  Plain text is always
 offered as well.  Write 3.1 pastes plain text.
 
 Start it from the load= line in WIN.INI (or the StartUp group).  It sits
-at the bottom of the screen as an icon labelled VBCLIP; click it for:
+at the bottom of the screen as an icon labelled BOXCLIP; click it for:
 
   Host characters not in the code page: Convert / Strip / Raw UTF-8
   Limit to basic font characters   (on) plain text from the host only
                            uses characters Notepad's fonts show: curly
                            quotes, dashes etc. become " ' -- ...
-  Plain text only          only plain text both ways (icon: VBCLIP (text))
+  Plain text only          only plain text both ways (icon: BOXCLIP (text))
   Make clipboard plain text   strip the clipboard to its text once, then
                            paste -- Windows 3.1's "Paste as text"
   Copy files to host...    pick files; they go on the host clipboard.
                            Or drop files/folders from File Manager on
-                           the icon (it then reads VBCLIP (files)).
+                           the icon (it then reads BOXCLIP (files)).
   Paste host files here... shows the host's files (names, sizes, the DOS
                            names they'll get) and saves them into a
                            folder you pick; New Folder... makes one
   Connection status
-  Close                    unload VBCLIPW
+  Close                    unload BOXCLIPW
 
-Menu choices work at once and are saved in WIN.INI.  VBCLIPW /U also
-unloads it, VBCLIPW /S shows its connection status.  WIN.INI settings:
+Menu choices work at once and are saved in WIN.INI.  BOXCLIPW /U also
+unloads it, BOXCLIPW /S shows its connection status.  WIN.INI settings:
 
-  [VBCLIP]
+  [BOXCLIP]
   CodePage=1252          Windows code page (1250-1257)
   Unicode=Convert        Convert, Strip or Raw
   BasicChars=1           0 = real curly quotes etc. in plain text too
   TextOnly=0             1 = plain text only
   ShowIcon=1             0 = no icon (runs hidden; set things here)
 
-To update VBCLIPW, unload it first (VBCLIPW /U from File > Run), then copy
+To update BOXCLIPW, unload it first (BOXCLIPW /U from File > Run), then copy
 the new file: Windows locks a running program's file.
 
-VBCLIP and VBCLIPW can run at the same time on VirtualBox 7.2.  On hosts
-that allow only one clipboard program, VBCLIP in a DOS box uses the
-Windows clipboard while VBCLIPW runs, and VBCLIPW passes the text on.  The
+BOXCLIP and BOXCLIPW can run at the same time on VirtualBox 7.2.  On hosts
+that allow only one clipboard program, BOXCLIP in a DOS box uses the
+Windows clipboard while BOXCLIPW runs, and BOXCLIPW passes the text on.  The
 same commands keep working.
 
 
@@ -180,7 +180,7 @@ REQUIREMENTS
   Drop > Disabled).  It needs official Guest Additions, so it can't work
   here, and while it's on, holding the mouse button past the edge of the
   VM window (selecting text, say) pops up "Drag and drop operation from
-  guest to host failed".  VBCLIP doesn't use it; clipboard file transfers
+  guest to host failed".  BOXCLIP doesn't use it; clipboard file transfers
   are a separate setting and keep working.
 
 
@@ -190,7 +190,7 @@ The host sends its whole clipboard at once as Unicode (2 bytes per
 character).  Up to a few hundred thousand characters fit in conventional
 memory.  Bigger pastes go into XMS (HIMEM.SYS), up to 64 MB, in plain DOS
 only: Windows, OS/2, NT, DESQview and task switchers virtualize XMS, so
-VBCLIP refuses there and says so.
+BOXCLIP refuses there and says so.
 
 
 TEXT CONVERSION
@@ -208,33 +208,33 @@ Characters the code page has come through exactly.  The rest:
   STRIP    left out.
   RAW      the host's UTF-8 bytes, unchanged.
 
-DOS: /X:CONVERT, /X:STRIP or /X:RAW on VBCLIP or VBPASTE (first letter
+DOS: /X:CONVERT, /X:STRIP or /X:RAW on BOXCLIP or BOXPASTE (first letter
 is enough), or a default for both in AUTOEXEC.BAT:
 
-  SET VBCLIP=/X:STRIP
+  SET BOXCLIP=/X:STRIP
 
-Windows: VBCLIPW's icon menu, or Unicode= in WIN.INI.  No Windows 3.1
-font has the euro sign (or Z/z with caron in 1252), so VBCLIPW always
+Windows: BOXCLIPW's icon menu, or Unicode= in WIN.INI.  No Windows 3.1
+font has the euro sign (or Z/z with caron in 1252), so BOXCLIPW always
 converts those; see "Limit to basic font characters" above for the rest.
 
 
 KNOWN LIMITS
 
-- VBCLIPW: text, formatted text, pictures and files; VBCLIP (DOS):
-  plain text and files (VBCLIP /F); VBPASTE: plain text.
+- BOXCLIPW: text, formatted text, pictures and files; BOXCLIP (DOS):
+  plain text and files (BOXCLIP /F); BOXPASTE: plain text.
 
 
 AUTHOR
 
-Leif Burrow (kc8rwr) designed, directed and tested VBCLIP.  The code was
+Leif Burrow (kc8rwr) designed, directed and tested BOXCLIP.  The code was
 written with Claude, Anthropic's AI assistant.
 
 
 CREDITS
 
-- VBCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,
+- BOXCLIP reaches VirtualBox the way Javier S. Pedro's VBADOS (VBMOUSE,
   VBSF) does: https://git.javispedro.com/cgit/vbados.git/about/
-  Its 32-bit request-port write and VBPASTE's resident-part build setup
+  Its 32-bit request-port write and BOXPASTE's resident-part build setup
   are adapted from VBADOS.  Thanks, Javier.
 - Protocol details from the VirtualBox source code (Oracle).
 - Code page tables from the Unicode Consortium mappings (via Python).

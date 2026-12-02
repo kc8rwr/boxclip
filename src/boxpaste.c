@@ -1,21 +1,21 @@
 /*
- * VBPASTE - type the VirtualBox host clipboard into any DOS program
+ * BOXPASTE - type the VirtualBox host clipboard into any DOS program
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Installer and unloader.  The resident part is in pastetsr.c; this part is
- * given back to DOS when VBPASTE goes resident.
+ * given back to DOS when BOXPASTE goes resident.
  *
- *   VBPASTE               load with the default hotkey, Ctrl+Alt+V
- *   VBPASTE /K:ALT+F12    choose the hotkey
- *   VBPASTE /B:16         paste buffer in KB (default 8)
- *   VBPASTE /R:4          keys typed per timer tick (1-15, default 15)
- *   VBPASTE /L            stay in conventional memory (default: upper memory
- *                         when there is room)
- *   VBPASTE /X:STRIP      characters outside the code page: CONVERT (default,
- *                         look-alikes), STRIP or RAW (UTF-8).  Changes a
- *                         loaded copy too.  SET VBCLIP=/X:mode sets a default.
- *   VBPASTE /U            unload
+ *   BOXPASTE               load with the default hotkey, Ctrl+Alt+V
+ *   BOXPASTE /K:ALT+F12    choose the hotkey
+ *   BOXPASTE /B:16         paste buffer in KB (default 8)
+ *   BOXPASTE /R:4          keys typed per timer tick (1-15, default 15)
+ *   BOXPASTE /L            stay in conventional memory (default: upper memory
+ *                          when there is room)
+ *   BOXPASTE /X:STRIP      characters outside the code page: CONVERT (default,
+ *                          look-alikes), STRIP or RAW (UTF-8).  Changes a
+ *                          loaded copy too.  SET BOXCLIP=/X:mode sets a default.
+ *   BOXPASTE /U            unload
  */
 
 #include <conio.h>
@@ -33,12 +33,12 @@
 #include "dosmem.h"
 
 /* Test builds for shells without 2> (DOSBox): messages to stdout. */
-#ifdef VBPASTE_TEST
+#ifdef BOXPASTE_TEST
 #undef stderr
 #define stderr stdout
 #endif
 
-#define VBPASTE_VERSION "1.5"
+#define BOXPASTE_VERSION "1.5"
 
 #define DEFAULT_BUF_KB  8
 #define MAX_BUF_KB      48
@@ -54,21 +54,22 @@ static uint32_t linear(const void __far *p)
 static void usage(void)
 {
 	fputs(
-		"VBPASTE " VBPASTE_VERSION " - type the VirtualBox host clipboard into DOS programs\n"
+		"BOXPASTE " BOXPASTE_VERSION " - type the VirtualBox host clipboard into DOS programs\n"
 		"\n"
-		"  VBPASTE            Load; press Ctrl+Alt+V in any program to paste\n"
-		"  VBPASTE /K:keys    Choose the hotkey, e.g. /K:ALT+F12 or /K:CTRL+SHIFT+P\n"
-		"                     (CTRL, ALT, SHIFT plus a letter, digit or F1-F12)\n"
-		"  VBPASTE /B:n       Paste buffer of n KB (2-48, default 8; holds n*512 chars)\n"
-		"  VBPASTE /R:n       Keys typed per timer tick (1-15, default 15)\n"
-		"  VBPASTE /L         Stay in conventional memory (default: load high if possible)\n"
-		"  VBPASTE /X:mode    Characters the code page lacks: CONVERT to look-alikes\n"
-		"                     (default), STRIP them or RAW (UTF-8 bytes).  Also\n"
-		"                     changes a loaded VBPASTE.  SET VBCLIP=/X:mode = default.\n"
-		"  VBPASTE /U         Unload\n"
+		"  BOXPASTE            Load; press Ctrl+Alt+V in any program to paste\n"
+		"  BOXPASTE /K:keys    Choose the hotkey, e.g. /K:ALT+F12 or /K:CTRL+SHIFT+P\n"
+		"                      (CTRL, ALT, SHIFT plus a letter, digit or F1-F12)\n"
+		"  BOXPASTE /B:n       Paste buffer of n KB (2-48, default 8; holds n*512 chars)\n"
+		"  BOXPASTE /R:n       Keys typed per timer tick (1-15, default 15)\n"
+		"  BOXPASTE /L         Stay in conventional memory (default: load high)\n"
+		"  BOXPASTE /X:mode    Characters the code page lacks: CONVERT to look-alikes\n"
+		"                      (default), STRIP them or RAW (UTF-8 bytes).  Also\n"
+		"                      changes a loaded BOXPASTE.  SET BOXCLIP=/X:mode sets\n"
+		"                      the default.\n"
+		"  BOXPASTE /U         Unload\n"
 		"\n"
 		"Press the hotkey again while pasting to stop.  When nothing can be typed,\n"
-		"VBPASTE beeps and shows the reason at the top right of the screen.\n",
+		"BOXPASTE beeps and shows the reason at the top right of the screen.\n",
 		stderr);
 }
 
@@ -254,11 +255,11 @@ static int unload(void)
 	tsrdata_t __far *t = find_resident();
 
 	if (!t) {
-		fputs("VBPASTE: not loaded\n", stderr);
+		fputs("BOXPASTE: not loaded\n", stderr);
 		return 1;
 	}
 	if (_dos_getvect(0x08) != t->self08 || _dos_getvect(0x09) != t->self09) {
-		fputs("VBPASTE: can't unload: a program loaded after it uses the same\n"
+		fputs("BOXPASTE: can't unload: a program loaded after it uses the same\n"
 		      "         interrupts.  Unload that one first.\n", stderr);
 		return 1;
 	}
@@ -282,7 +283,7 @@ static int unload(void)
 		int86x(0x4B, &r, &r, &s);
 	}
 	_dos_freemem(t->psp);
-	fputs("VBPASTE unloaded.\n", stderr);
+	fputs("BOXPASTE unloaded.\n", stderr);
 	return 0;
 }
 
@@ -345,7 +346,7 @@ int main(int argc, char **argv)
 		case 'X':
 			mode = xl_parse_mode(val);
 			if (mode < 0) {
-				fputs("VBPASTE: /X must be CONVERT, STRIP or RAW\n", stderr);
+				fputs("BOXPASTE: /X must be CONVERT, STRIP or RAW\n", stderr);
 				return 1;
 			}
 			break;
@@ -355,7 +356,7 @@ int main(int argc, char **argv)
 			break;
 		case 'K':
 			if (parse_hotkey(val, &scan, &mods)) {
-				fprintf(stderr, "VBPASTE: can't use hotkey \"%s\".  Use CTRL and/or ALT\n"
+				fprintf(stderr, "BOXPASTE: can't use hotkey \"%s\".  Use CTRL and/or ALT\n"
 				                "         (optionally SHIFT) plus a letter, digit or F1-F12.\n", val);
 				return 1;
 			}
@@ -364,7 +365,7 @@ int main(int argc, char **argv)
 		case 'B':
 			buf_kb = (unsigned)atoi(val);
 			if (buf_kb < 2 || buf_kb > MAX_BUF_KB) {
-				fputs("VBPASTE: /B must be 2-48 (KB)\n", stderr);
+				fputs("BOXPASTE: /B must be 2-48 (KB)\n", stderr);
 				return 1;
 			}
 			others = 1;
@@ -372,7 +373,7 @@ int main(int argc, char **argv)
 		case 'R':
 			rate = (unsigned)atoi(val);
 			if (rate < 1 || rate > 15) {
-				fputs("VBPASTE: /R must be 1-15\n", stderr);
+				fputs("BOXPASTE: /R must be 1-15\n", stderr);
 				return 1;
 			}
 			others = 1;
@@ -391,12 +392,12 @@ int main(int argc, char **argv)
 
 		if (t && mode >= 0 && !others) {
 			t->mode = (uint8_t)mode;
-			fprintf(stderr, "VBPASTE: characters outside the code page: %s\n",
+			fprintf(stderr, "BOXPASTE: characters outside the code page: %s\n",
 			        xl_mode_names[mode]);
 			return 0;
 		}
 		if (t) {
-			fputs("VBPASTE is already loaded (VBPASTE /U unloads it; /X can change\n"
+			fputs("BOXPASTE is already loaded (BOXPASTE /U unloads it; /X can change\n"
 			      "        a loaded copy).\n", stderr);
 			return 1;
 		}
@@ -408,7 +409,7 @@ int main(int argc, char **argv)
 		}
 	}
 	if (windows_enhanced()) {
-		fputs("VBPASTE: load it before Windows (e.g. in AUTOEXEC.BAT).  In a Windows\n"
+		fputs("BOXPASTE: load it before Windows (e.g. in AUTOEXEC.BAT).  In a Windows\n"
 		      "         DOS box, the window's Edit > Paste types the clipboard.\n", stderr);
 		return 1;
 	}
@@ -439,7 +440,7 @@ int main(int argc, char **argv)
 
 		plat_dos_pool = (uint8_t __far *)RELOC(tsr.pool);
 		plat_dos_area = TSR_AREA_SIZE;
-#ifdef VBPASTE_TEST
+#ifdef BOXPASTE_TEST
 		/* Test builds (DOSBox): no device; exercise install/unload only. */
 		memset(&vb, 0, sizeof(vb));
 		vb.slot[VBOX_SLOT_CALL] = plat_dos_pool;
@@ -451,8 +452,8 @@ int main(int argc, char **argv)
 			if (new_psp != psp) {
 				_dos_freemem(new_psp);
 			}
-			fputs(rc == -1 ? "VBPASTE: VirtualBox guest device not found\n"
-			               : "VBPASTE: couldn't set up the VirtualBox guest device\n", stderr);
+			fputs(rc == -1 ? "BOXPASTE: VirtualBox guest device not found\n"
+			               : "BOXPASTE: couldn't set up the VirtualBox guest device\n", stderr);
 			return 1;
 		}
 		tsr.iobase = vb.iobase;
@@ -507,8 +508,8 @@ int main(int argc, char **argv)
 			_fmemcpy(new_mcb + 8, old_mcb + 8, 8);
 		}
 
-		printf("VBPASTE " VBPASTE_VERSION " loaded %s: press %s to type the host clipboard\n"
-		       "(%u KB buffer, about %u characters).  VBPASTE /U unloads.\n",
+		printf("BOXPASTE " BOXPASTE_VERSION " loaded %s: press %s to type the host clipboard\n"
+		       "(%u KB buffer, about %u characters).  BOXPASTE /U unloads.\n",
 		       new_psp >= 0xA000 ? "high" : "low",
 		       key_name(mods, scan, name), buf_kb, buf_kb * 512u);
 		if (mode != XL_CONVERT) {

@@ -1,5 +1,5 @@
 /*
- * VBCLIP - HTML <-> RTF conversion for the Windows 3.x clipboard
+ * BOXCLIP - HTML <-> RTF conversion for the Windows 3.x clipboard
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

@@ -1,9 +1,9 @@
 /*
- * VBCLIP - Unicode to guest code page, with look-alikes
+ * BOXCLIP - Unicode to guest code page, with look-alikes
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Shared by VBCLIP, VBCLIPW and VBPASTE's resident part, which builds this
+ * Shared by BOXCLIP, BOXCLIPW and BOXPASTE's resident part, which builds this
  * file a second time into its own segments: no runtime calls, no long
  * arithmetic, and no pointers to locals (its ss != ds).
  *

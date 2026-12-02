@@ -1,5 +1,5 @@
 /*
- * VBPASTE - shared definitions between the resident and installer parts
+ * BOXPASTE - shared definitions between the resident and installer parts
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@
 #include "vbox.h"
 #include "translit.h"
 
-#define TSR_MAGIC       "VBPASTE7"      /* 8 bytes; bump when the layout changes */
+#define TSR_MAGIC       "BOXPST01"      /* 8 bytes; bump when the layout changes */
 /* The TSR only uses one request slot, so its locked area is one slot big
  * (plus room to align it inside one page). */
 #define TSR_AREA_SIZE   VBOX_SLOT_SIZE
@@ -26,7 +26,7 @@
 typedef void (__interrupt __far *isr_t)(void);
 
 /* Everything the resident part needs, in one block the installer fills in
- * and a later VBPASTE /U finds again (by the magic, in the resident copy). */
+ * and a later BOXPASTE /U finds again (by the magic, in the resident copy). */
 typedef struct {
 	char     magic[8];
 	uint16_t psp;                       /* resident copy's PSP */
@@ -45,7 +45,7 @@ typedef struct {
 
 	uint16_t cp[128];                   /* active code page, upper half */
 	uint8_t  mode;                      /* XL_CONVERT/STRIP/RAW; a later
-	                                       VBPASTE /X changes it */
+	                                       BOXPASTE /X changes it */
 	uint8_t  hot_scan;
 	uint8_t  hot_mods;
 	uint8_t  rate;                      /* most keys fed per timer tick */

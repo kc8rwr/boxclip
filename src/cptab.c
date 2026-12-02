@@ -318,7 +318,7 @@ static const uint16_t cp869[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1250[128] = {
 	0x20AC, 0x0000, 0x201A, 0x0000, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x0000, 0x2030, 0x0160, 0x2039, 0x015A, 0x0164, 0x017D, 0x0179,
@@ -339,7 +339,7 @@ static const uint16_t cp1250[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1251[128] = {
 	0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x20AC, 0x2030, 0x0409, 0x2039, 0x040A, 0x040C, 0x040B, 0x040F,
@@ -360,7 +360,7 @@ static const uint16_t cp1251[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1252[128] = {
 	0x20AC, 0x0000, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x0000, 0x017D, 0x0000,
@@ -381,7 +381,7 @@ static const uint16_t cp1252[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1253[128] = {
 	0x20AC, 0x0000, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x0000, 0x2030, 0x0000, 0x2039, 0x0000, 0x0000, 0x0000, 0x0000,
@@ -402,7 +402,7 @@ static const uint16_t cp1253[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1254[128] = {
 	0x20AC, 0x0000, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x0000, 0x0000, 0x0000,
@@ -423,7 +423,7 @@ static const uint16_t cp1254[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1255[128] = {
 	0x20AC, 0x0000, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x02C6, 0x2030, 0x0000, 0x2039, 0x0000, 0x0000, 0x0000, 0x0000,
@@ -444,7 +444,7 @@ static const uint16_t cp1255[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1256[128] = {
 	0x20AC, 0x067E, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x02C6, 0x2030, 0x0679, 0x2039, 0x0152, 0x0686, 0x0698, 0x0688,
@@ -465,7 +465,7 @@ static const uint16_t cp1256[128] = {
 };
 #endif
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 static const uint16_t cp1257[128] = {
 	0x20AC, 0x0000, 0x201A, 0x0000, 0x201E, 0x2026, 0x2020, 0x2021,
 	0x0000, 0x2030, 0x0000, 0x2039, 0x0000, 0x00A8, 0x02C7, 0x00B8,
@@ -532,28 +532,28 @@ const cptab_t cptabs[] = {
 #if 1
 	{ 869, cp869 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1250, cp1250 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1251, cp1251 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1252, cp1252 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1253, cp1253 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1254, cp1254 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1255, cp1255 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1256, cp1256 },
 #endif
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	{ 1257, cp1257 },
 #endif
 	{ 0, 0 }

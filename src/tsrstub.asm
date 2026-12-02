@@ -1,4 +1,4 @@
-; VBPASTE - interrupt entry stubs for the resident part
+; BOXPASTE - interrupt entry stubs for the resident part
 ; Copyright (C) 2026 Leif Burrow
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ;

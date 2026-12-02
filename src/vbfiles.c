@@ -1,21 +1,21 @@
 /*
- * VBCLIP - file transfers with the host clipboard (DOS and Windows 3.x)
+ * BOXCLIP - file transfers with the host clipboard (DOS and Windows 3.x)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Receiving saves the files and folders copied on the host into a DOS
- * folder (VBCLIP /F, VBCLIPW's "Paste host files here").  Long or non-DOS
+ * folder (BOXCLIP /F, BOXCLIPW's "Paste host files here").  Long or non-DOS
  * names get a DOS 8.3 name (LONGFI~1.TXT style); the host's modification
  * times are kept.
  *
  * Sending offers DOS files and folders on the host clipboard and answers
- * the host's requests for them (VBCLIP /F FILES, VBCLIPW's drop target and
+ * the host's requests for them (BOXCLIP /F FILES, BOXCLIPW's drop target and
  * "Copy files to host").
  *
  * The same code serves both programs.  The host connection is the
  * caller's; messages, memory for host-visible buffers and polling go
  * through the small platform part at the end of this file (DOS) or in
- * vbclipw.c (Windows).  All names and paths here are in the DOS code page.
+ * boxclipw.c (Windows).  All names and paths here are in the DOS code page.
  */
 
 #include <stdarg.h>
@@ -27,7 +27,7 @@
 #include <fcntl.h>
 #include <i86.h>
 
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 #include <windows.h>
 #include "plat_w16.h"
 #else
@@ -75,7 +75,7 @@ typedef struct {
 /* Timer ticks, 18.2 a second. */
 static uint32_t ticks(void)
 {
-#ifdef VBCLIP_WIN
+#ifdef BOXCLIP_WIN
 	return GetTickCount() / 55;
 #else
 	return *(volatile uint32_t __far *)MK_FP(0x40, 0x6C);
@@ -104,12 +104,12 @@ static void print_rate(uint64_t bytes, uint32_t t)
 static int32_t err_out(const char *what, int32_t rc)
 {
 	if (rc == VERR_ACCESS_DENIED) {
-		vbf_print(VBF_ERR, "VBCLIP: %s: file transfers are switched off.\n"
+		vbf_print(VBF_ERR, "BOXCLIP: %s: file transfers are switched off.\n"
 		        "  Enable them with the VM off:\n"
 		        "    VBoxManage modifyvm \"VM name\" --clipboard-file-transfers enabled\n"
 		        "  and in the VM window: Devices > Shared Clipboard > File Transfers.\n", what);
 	} else {
-		vbf_print(VBF_ERR, "VBCLIP: %s: %s\n", what, shcl_strerror(rc));
+		vbf_print(VBF_ERR, "BOXCLIP: %s: %s\n", what, shcl_strerror(rc));
 	}
 	return rc;
 }
@@ -365,11 +365,11 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 
 	rc = shcltx_obj_open(x->s, x->ctx, x->path_lin, (uint32_t)far_strlen(x->path) + 1, &h);
 	if (rc < 0) {
-		vbf_print(VBF_ERR, "VBCLIP: can't open on host: %s\n", shcl_strerror(rc));
+		vbf_print(VBF_ERR, "BOXCLIP: can't open on host: %s\n", shcl_strerror(rc));
 		return 0;
 	}
 	if (_dos_creat(dospath, _A_NORMAL, &fd) != 0) {
-		vbf_print(VBF_ERR, "VBCLIP: can't create %s\n", dospath);
+		vbf_print(VBF_ERR, "BOXCLIP: can't create %s\n", dospath);
 		shcltx_obj_close(x->s, x->ctx, h);
 		return 0;
 	}
@@ -381,7 +381,7 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 		}
 		rc = shcltx_obj_read(x->s, x->ctx, h, x->data_lin, DATA_CHUNK, &got);
 		if (rc < 0) {
-			vbf_print(VBF_ERR, "VBCLIP: reading from host: %s\n", shcl_strerror(rc));
+			vbf_print(VBF_ERR, "BOXCLIP: reading from host: %s\n", shcl_strerror(rc));
 			ok = 0;
 			break;
 		}
@@ -389,7 +389,7 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 			break;
 		}
 		if (_dos_write(fd, x->data, (unsigned)got, &written) != 0 || written != got) {
-			vbf_print(VBF_ERR, "VBCLIP: writing %s failed (disk full?)\n", dospath);
+			vbf_print(VBF_ERR, "BOXCLIP: writing %s failed (disk full?)\n", dospath);
 			ok = 0;
 			break;
 		}
@@ -426,7 +426,7 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 
 	/* Extend the transfer path with this name. */
 	if (plen + nlen + 2 > PATH_MAX_UTF8) {
-		vbf_print(VBF_ERR, "%s", "VBCLIP: path too long, skipped: ");
+		vbf_print(VBF_ERR, "%s", "BOXCLIP: path too long, skipped: ");
 		print_host(VBF_ERR, x->cp, x->name);
 		vbf_print(VBF_ERR, "\n");
 		x->skipped++;
@@ -441,7 +441,7 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 
 	fit = short_name(x->cp, x->name, dosdir, shortn);
 	if (fit < 0 || strlen(dosdir) + strlen(shortn) > DOS_PATH_MAX) {
-		vbf_print(VBF_ERR, "%s", "VBCLIP: no DOS name for ");
+		vbf_print(VBF_ERR, "%s", "BOXCLIP: no DOS name for ");
 		print_host(VBF_ERR, x->cp, x->name);
 		vbf_print(VBF_ERR, "%s", ", skipped\n");
 		x->skipped++;
@@ -501,13 +501,13 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 
 		x->dirs++;
 		if (depth >= MAX_DEPTH) {
-			vbf_print(VBF_ERR, "%s", "VBCLIP: folders nested too deep, skipped\n");
+			vbf_print(VBF_ERR, "%s", "BOXCLIP: folders nested too deep, skipped\n");
 			x->skipped++;
 			x->path[plen] = '\0';
 			return 1;
 		}
 		if (!x->list_only && !exists(dospath) && mkdir(dospath) != 0) {
-			vbf_print(VBF_ERR, "VBCLIP: can't create folder %s\n", dospath);
+			vbf_print(VBF_ERR, "BOXCLIP: can't create folder %s\n", dospath);
 			x->failed++;
 			x->path[plen] = '\0';
 			return 1;
@@ -550,7 +550,7 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 				x->skipped++;
 			}
 		} else if (ask) {
-			vbf_print(VBF_ERR, "VBCLIP: %s exists, skipped (/O overwrites)\n", dospath);
+			vbf_print(VBF_ERR, "BOXCLIP: %s exists, skipped (/O overwrites)\n", dospath);
 			x->skipped++;
 		}
 		if (ask) {
@@ -590,7 +590,7 @@ static uint32_t wait_formats(rx_t *x)
 }
 
 /* Agrees on a host -> guest transfer.  Returns 0 when it has started. */
-/* Leftovers from an earlier transfer on this connection (VBCLIPW stays
+/* Leftovers from an earlier transfer on this connection (BOXCLIPW stays
  * connected): after a failure the host sends ERROR and then UNINITIALIZED,
  * and a finished transfer is announced as UNINITIALIZED too.  A new
  * transfer must not take them for its own answer. */
@@ -672,7 +672,7 @@ static int32_t start_transfer(rx_t *x)
 		case SHCL_TX_STARTED:
 			return 0;
 		case SHCL_TX_ERROR:
-			vbf_print(VBF_ERR, "VBCLIP: the host couldn't start the transfer (%s)\n",
+			vbf_print(VBF_ERR, "BOXCLIP: the host couldn't start the transfer (%s)\n",
 			        shcl_strerror(trc));
 			if (trc == VERR_FILE_NOT_FOUND || trc == VERR_PATH_NOT_FOUND) {
 				/* VirtualBox 7.2 on Linux hosts garbles lists of more than
@@ -685,7 +685,7 @@ static int32_t start_transfer(rx_t *x)
 		case SHCL_TX_CANCELED:
 		case SHCL_TX_KILLED:
 		case SHCL_TX_UNINITIALIZED:
-			vbf_print(VBF_ERR, "%s", "VBCLIP: the host cancelled the transfer\n"
+			vbf_print(VBF_ERR, "%s", "BOXCLIP: the host cancelled the transfer\n"
 			      "  If you copied more than one item: VirtualBox 7.2 on Linux hosts\n"
 			      "  can only send one at a time.  Copy a single file, or put the\n"
 			      "  files in one folder and copy that folder.\n");
@@ -695,7 +695,7 @@ static int32_t start_transfer(rx_t *x)
 			return err_out("setting up the transfer", rc);
 		}
 	}
-	vbf_print(VBF_ERR, "%s", "VBCLIP: the host didn't start the transfer\n");
+	vbf_print(VBF_ERR, "%s", "BOXCLIP: the host didn't start the transfer\n");
 	return VERR_TIMEOUT;
 }
 
@@ -703,7 +703,7 @@ static int32_t start_transfer(rx_t *x)
 static int can_transfer(shcl_t *s)
 {
 	if (s->legacy || !(s->host_features & SHCL_HF_TRANSFERS)) {
-		vbf_print(VBF_ERR, "VBCLIP: this VirtualBox can't transfer files (needs 7.1 or later)\n");
+		vbf_print(VBF_ERR, "BOXCLIP: this VirtualBox can't transfer files (needs 7.1 or later)\n");
 		return 0;
 	}
 	return 1;
@@ -732,7 +732,7 @@ int files_receive_on(shcl_t *s, const vbfiles_opts_t *o)
 	}
 	x.blk = vbf_mem_alloc(NAME_MAX_UTF8 + SHCL_FSINFO_SIZE + PATH_MAX_UTF8 + DATA_CHUNK);
 	if (!x.blk) {
-		vbf_print(VBF_ERR, "VBCLIP: not enough memory\n");
+		vbf_print(VBF_ERR, "BOXCLIP: not enough memory\n");
 		return FILES_ERROR;
 	}
 	x.name_lin = x.blk;
@@ -747,7 +747,7 @@ int files_receive_on(shcl_t *s, const vbfiles_opts_t *o)
 
 	formats = (o->formats && *o->formats) ? *o->formats : wait_formats(&x);
 	if (!(formats & SHCL_FMT_URI_LIST)) {
-		vbf_print(VBF_ERR, "%s", "VBCLIP: no files on the host clipboard.\n"
+		vbf_print(VBF_ERR, "%s", "BOXCLIP: no files on the host clipboard.\n"
 		      "  Copy files in the host's file manager first.  If you did, check that\n"
 		      "  file transfers are on: Devices > Shared Clipboard > File Transfers,\n"
 		      "  and with the VM off:\n"
@@ -786,7 +786,7 @@ int files_receive_on(shcl_t *s, const vbfiles_opts_t *o)
 done:
 	shcltx_reply_status(x.s, x.ctx, stopped(x.brk) ? SHCL_TX_CANCELED : SHCL_TX_COMPLETED, 0);
 	if (stopped(x.brk)) {
-		vbf_print(VBF_ERR, "VBCLIP: stopped\n");
+		vbf_print(VBF_ERR, "BOXCLIP: stopped\n");
 		result = FILES_ERROR;
 	} else if (x.list_only) {
 		vbf_print(VBF_OUT, "%lu file(s), %lu folder(s), %lu bytes\n", x.files, x.dirs, (unsigned long)x.bytes);
@@ -1038,7 +1038,7 @@ static int add_roots(tx_t *t, const char *arg)
 		dir[0] = '\0';
 	}
 	if (_dos_findfirst(arg, FIND_ATTRS, &f) != 0) {
-		vbf_print(VBF_ERR, "VBCLIP: %s not found\n", arg);
+		vbf_print(VBF_ERR, "BOXCLIP: %s not found\n", arg);
 		return -1;
 	}
 	do {
@@ -1049,7 +1049,7 @@ static int add_roots(tx_t *t, const char *arg)
 			continue;
 		}
 		if (t->nroots == MAX_ROOTS) {
-			vbf_print(VBF_ERR, "VBCLIP: more than %u items; the rest are left out\n", MAX_ROOTS);
+			vbf_print(VBF_ERR, "BOXCLIP: more than %u items; the rest are left out\n", MAX_ROOTS);
 			break;
 		}
 		r = &t->roots[t->nroots];
@@ -1467,7 +1467,7 @@ tx_t *files_offer(shcl_t *s, const vbfiles_opts_t *o, int argc, const char *cons
 	}
 	t = (tx_t *)calloc(1, sizeof(*t));
 	if (!t) {
-		vbf_print(VBF_ERR, "VBCLIP: not enough memory\n");
+		vbf_print(VBF_ERR, "BOXCLIP: not enough memory\n");
 		return 0;
 	}
 	t->s = s;
@@ -1481,14 +1481,14 @@ tx_t *files_offer(shcl_t *s, const vbfiles_opts_t *o, int argc, const char *cons
 		}
 	}
 	if (!t->nroots) {
-		vbf_print(VBF_ERR, "VBCLIP: nothing to send\n");
+		vbf_print(VBF_ERR, "BOXCLIP: nothing to send\n");
 		free(t);
 		return 0;
 	}
 
 	t->blk = vbf_mem_alloc(NAME_MAX_UTF8 + SHCL_FSINFO_SIZE + PATH_MAX_UTF8 + 256 + DATA_CHUNK);
 	if (!t->blk) {
-		vbf_print(VBF_ERR, "VBCLIP: not enough memory\n");
+		vbf_print(VBF_ERR, "BOXCLIP: not enough memory\n");
 		free(t);
 		return 0;
 	}
@@ -1537,7 +1537,7 @@ void files_offer_end(tx_t *t, int report)
 
 /* ============================================================ DOS part */
 
-#ifndef VBCLIP_WIN
+#ifndef BOXCLIP_WIN
 
 static int key_hit(volatile int *brk)
 {
@@ -1649,7 +1649,7 @@ void vbf_print(int kind, const char *fmt, ...)
 	va_list ap;
 
 	va_start(ap, fmt);
-#ifdef VBCLIP_MSG_STDOUT
+#ifdef BOXCLIP_MSG_STDOUT
 	(void)kind;
 	vfprintf(stdout, fmt, ap);
 #else
@@ -1679,4 +1679,4 @@ void vbf_mem_free(uint32_t blk)
 	}
 }
 
-#endif /* !VBCLIP_WIN */
+#endif /* !BOXCLIP_WIN */

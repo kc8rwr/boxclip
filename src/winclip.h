@@ -1,10 +1,10 @@
 /*
- * VBCLIP - the Windows clipboard from a DOS box (INT 2Fh/17xxh)
+ * BOXCLIP - the Windows clipboard from a DOS box (INT 2Fh/17xxh)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Used when VBCLIP runs in a Windows enhanced-mode DOS box while the VBCLIPW
- * agent holds the host connection: VBCLIP then works on the Windows
+ * Used when BOXCLIP runs in a Windows enhanced-mode DOS box while the BOXCLIPW
+ * agent holds the host connection: BOXCLIP then works on the Windows
  * clipboard and the agent carries it to and from the host.
  */
 

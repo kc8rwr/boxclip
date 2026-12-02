@@ -1,5 +1,5 @@
 /*
- * VBCLIP - file transfers with the host clipboard (DOS and Windows 3.x)
+ * BOXCLIP - file transfers with the host clipboard (DOS and Windows 3.x)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -66,7 +66,7 @@ int files_receive(const vbfiles_opts_t *o);
  *  host until a key is pressed.  @returns FILES_xxx. */
 int files_send(const vbfiles_opts_t *o, int argc, char **argv);
 
-/* --- platform hooks (DOS: vbfiles.c; Windows: vbclipw.c) --- */
+/* --- platform hooks (DOS: vbfiles.c; Windows: boxclipw.c) --- */
 
 #define VBF_OUT         0       /* progress, results */
 #define VBF_ERR         1       /* problems */

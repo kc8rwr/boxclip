@@ -1,5 +1,5 @@
 /*
- * VBCLIP - XMS (HIMEM.SYS) extended memory
+ * BOXCLIP - XMS (HIMEM.SYS) extended memory
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

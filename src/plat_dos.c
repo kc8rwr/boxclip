@@ -1,5 +1,5 @@
 /*
- * VBCLIP - platform layer for plain DOS (real mode / V86)
+ * BOXCLIP - platform layer for plain DOS (real mode / V86)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

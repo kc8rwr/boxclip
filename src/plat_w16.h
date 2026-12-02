@@ -1,5 +1,5 @@
 /*
- * VBCLIP - Windows 3.x platform helpers
+ * BOXCLIP - Windows 3.x platform helpers
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

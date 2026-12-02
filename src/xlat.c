@@ -1,5 +1,5 @@
 /*
- * VBCLIP - code page <-> UTF-16 conversion
+ * BOXCLIP - code page <-> UTF-16 conversion
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -8,7 +8,7 @@
 #include "xlat.h"
 #include "translit.h"
 
-#ifndef VBCLIP_WIN
+#ifndef BOXCLIP_WIN
 #include <stdlib.h>
 #endif
 
@@ -88,10 +88,10 @@ int xl_parse_mode(const char *s)
 	return -1;
 }
 
-#ifndef VBCLIP_WIN
+#ifndef BOXCLIP_WIN
 int xl_env_mode(void)
 {
-	const char *e = getenv("VBCLIP");
+	const char *e = getenv("BOXCLIP");
 
 	while (e && *e) {
 		if ((e[0] == '/' || e[0] == '-') && (e[1] | 0x20) == 'x' && e[2] == ':') {

@@ -1,5 +1,5 @@
 /*
- * VBCLIP - DOS memory blocks addressed by linear address, DOS code page
+ * BOXCLIP - DOS memory blocks addressed by linear address, DOS code page
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

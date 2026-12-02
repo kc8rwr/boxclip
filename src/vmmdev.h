@@ -1,9 +1,9 @@
 /*
- * VBCLIP - VirtualBox VMMDev / HGCM wire definitions
+ * BOXCLIP - VirtualBox VMMDev / HGCM wire definitions
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Only what VBCLIP needs.  Layouts and values follow VirtualBox's
+ * Only what BOXCLIP needs.  Layouts and values follow VirtualBox's
  * include/VBox/VMMDev.h, VMMDevCoreTypes.h, HostServices/VBoxClipboardSvc.h
  * and iprt/err.h (checked against VirtualBox 7.2.x sources).
  */

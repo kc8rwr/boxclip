@@ -1,5 +1,5 @@
 /*
- * VBCLIP - Shared Clipboard file transfers (guest side)
+ * BOXCLIP - Shared Clipboard file transfers (guest side)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

@@ -1,5 +1,5 @@
 /*
- * VBCLIPW - keeps the Windows 3.x clipboard in sync with the VirtualBox host
+ * BOXCLIPW - keeps the Windows 3.x clipboard in sync with the VirtualBox host
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -15,16 +15,16 @@
  * Host messages are collected by an asynchronous wait call that a timer
  * checks every 100 ms.
  *
- *   VBCLIPW        start (put it in WIN.INI's load= line or StartUp)
- *   VBCLIPW /U     unload a running copy
- *   VBCLIPW /S     show the running copy's connection status
+ *   BOXCLIPW        start (put it in WIN.INI's load= line or StartUp)
+ *   BOXCLIPW /U     unload a running copy
+ *   BOXCLIPW /S     show the running copy's connection status
  *
- * VBCLIPW sits at the bottom of the screen as an icon; clicking it opens a
+ * BOXCLIPW sits at the bottom of the screen as an icon; clicking it opens a
  * menu with the settings below, "Make clipboard plain text" and the file
  * commands.  Files dropped on the icon go on the host clipboard.
  *
  * WIN.INI:
- *   [VBCLIP]
+ *   [BOXCLIP]
  *   CodePage=1252    Windows (ANSI) code page of the text; 1250-1257
  *   Unicode=Convert  host characters the code page lacks: Convert (look-
  *                    alikes, emoji as emoticons), Strip, or Raw (UTF-8)
@@ -51,12 +51,12 @@
 #include "dib.h"
 #include "rtf.h"
 #include "vbfiles.h"
-#include "vbclipw.h"
+#include "boxclipw.h"
 
-#define APP_NAME        "VBCLIPW"
-#define APP_TITLE       "VBCLIP clipboard agent"
+#define APP_NAME        "BOXCLIPW"
+#define APP_TITLE       "BOXCLIP clipboard agent"
 #define APP_VERSION     "1.5"
-#define CLASS_NAME      "VBClipAgent"
+#define CLASS_NAME      "BoxClipAgent"
 
 #define TIMER_ID        1
 #define TIMER_MS        100
@@ -110,8 +110,8 @@ static char      g_dest[80];            /* last folder pasted into */
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
 
-/* Status for VBCLIPW /S. */
-#define WM_VBCLIP_STATUS (WM_USER + 0x56)
+/* Status for BOXCLIPW /S. */
+#define WM_BOXCLIP_STATUS (WM_USER + 0x56)
 static unsigned  g_n_connects, g_n_drops, g_n_wait_errors;
 static const char *g_drop_why = "none yet";
 static int32_t   g_drop_rc, g_connect_rc, g_wait_rc;
@@ -699,12 +699,12 @@ static int try_connect(void)
 		if (rc == -1) {
 			MessageBox(0,
 			           "The VirtualBox guest device was not found, or its memory "
-			           "could not be locked.\n\nVBCLIPW only works inside a "
+			           "could not be locked.\n\nBOXCLIPW only works inside a "
 			           "VirtualBox virtual machine.",
 			           APP_TITLE, MB_OK | MB_ICONSTOP);
 			return -1;
 		}
-		/* Busy (VBCLIP in a DOS box holds the connection), clipboard
+		/* Busy (BOXCLIP in a DOS box holds the connection), clipboard
 		 * sharing off, ... -- try again later. */
 		g_reconnect_wait = RECONNECT_TICKS;
 		return 0;
@@ -826,7 +826,7 @@ static void on_timer(void)
 
 static void show_title(void)
 {
-	SetWindowText(g_hwnd, g_tx ? "VBCLIP (files)" : g_text_only ? "VBCLIP (text)" : "VBCLIP");
+	SetWindowText(g_hwnd, g_tx ? "BOXCLIP (files)" : g_text_only ? "BOXCLIP (text)" : "BOXCLIP");
 }
 
 static void update_menu(void)
@@ -889,7 +889,7 @@ static void set_mode(unsigned mode)
 {
 	g_xlmode = mode;
 	rtf_xl_mode = mode;
-	WriteProfileString("VBCLIP", "Unicode", xl_mode_names[mode]);
+	WriteProfileString("BOXCLIP", "Unicode", xl_mode_names[mode]);
 	update_menu();
 	settings_changed();
 }
@@ -897,7 +897,7 @@ static void set_mode(unsigned mode)
 static void set_basic(BOOL on)
 {
 	g_basic = on;
-	WriteProfileString("VBCLIP", "BasicChars", on ? "1" : "0");
+	WriteProfileString("BOXCLIP", "BasicChars", on ? "1" : "0");
 	update_menu();
 	settings_changed();
 }
@@ -905,7 +905,7 @@ static void set_basic(BOOL on)
 static void set_text_only(BOOL on)
 {
 	g_text_only = on;
-	WriteProfileString("VBCLIP", "TextOnly", on ? "1" : "0");
+	WriteProfileString("BOXCLIP", "TextOnly", on ? "1" : "0");
 	update_menu();
 	show_title();
 	settings_changed();
@@ -981,7 +981,7 @@ void vbf_print(int kind, const char *fmt, ...)
 		{
 			char *l = g_line;
 
-			if (!strncmp(l, "VBCLIP: ", 8)) {
+			if (!strncmp(l, "BOXCLIP: ", 8)) {
 				l += 8;
 			}
 			while (*l == ' ') {
@@ -1078,7 +1078,7 @@ static void offer_files(char **names, int n)
 	int i;
 
 	if (!g_connected || g_files_busy) {
-		MessageBox(g_hwnd, "VBCLIPW is not connected to the host right now.",
+		MessageBox(g_hwnd, "BOXCLIPW is not connected to the host right now.",
 		           APP_TITLE, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
@@ -1100,7 +1100,7 @@ static void offer_files(char **names, int n)
 	g_host_formats = g_host_all = 0;
 	g_host_raw = 0;                     /* the host clipboard is ours now */
 	if (g_show_icon) {
-		show_title();                   /* "VBCLIP (files)" until replaced */
+		show_title();                   /* "BOXCLIP (files)" until replaced */
 	}
 }
 
@@ -1481,7 +1481,7 @@ static void receive_files(void)
 	int ok, result;
 
 	if (!g_connected || g_s.legacy) {
-		MessageBox(g_hwnd, "VBCLIPW is not connected to the host right now.",
+		MessageBox(g_hwnd, "BOXCLIPW is not connected to the host right now.",
 		           APP_TITLE, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
@@ -1624,7 +1624,7 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 			make_plain();
 			return 0;
 		case IDM_STATUS:
-			PostMessage(hwnd, WM_VBCLIP_STATUS, 0, 0);
+			PostMessage(hwnd, WM_BOXCLIP_STATUS, 0, 0);
 			return 0;
 		case IDM_SENDFILES:
 			if (!g_files_busy) {
@@ -1715,7 +1715,7 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		}
 		return 0;
 
-	case WM_VBCLIP_STATUS: {
+	case WM_BOXCLIP_STATUS: {
 		static char buf[500];
 
 		wsprintf(buf,
@@ -1740,7 +1740,7 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 
 	case WM_ENDSESSION:
 		/* Windows is exiting without destroying windows: release the host
-		 * connection so VBCLIP can use it in DOS afterwards. */
+		 * connection so BOXCLIP can use it in DOS afterwards. */
 		if (wp) {
 			disconnect("Windows exiting", 0);
 		}
@@ -1784,14 +1784,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
 	if (has_switch(cmd, '?')) {
 		MessageBox(0,
-		           "VBCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
+		           "BOXCLIPW " APP_VERSION " keeps the Windows clipboard in sync with "
 		           "the VirtualBox host (text, formatted text and pictures).\n\n"
 		           "Run these from File > Run, not a DOS box.\n\n"
-		           "VBCLIPW\tstart (add it to load= in WIN.INI)\n"
-		           "VBCLIPW /U\tunload\n"
-		           "VBCLIPW /S\tshow connection status\n\n"
+		           "BOXCLIPW\tstart (add it to load= in WIN.INI)\n"
+		           "BOXCLIPW /U\tunload\n"
+		           "BOXCLIPW /S\tshow connection status\n\n"
 		           "Click its icon for settings and file transfers; drop files on it to "
-		           "put them on the host clipboard.  WIN.INI [VBCLIP]: CodePage=1252,\n"
+		           "put them on the host clipboard.  WIN.INI [BOXCLIP]: CodePage=1252,\n"
 		           "Unicode=Convert|Strip|Raw, BasicChars=1|0, TextOnly=0|1, ShowIcon=0|1.",
 		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
@@ -1799,9 +1799,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
 	if (has_switch(cmd, 'S')) {
 		if (running) {
-			PostMessage(running, WM_VBCLIP_STATUS, 0, 0);
+			PostMessage(running, WM_BOXCLIP_STATUS, 0, 0);
 		} else {
-			MessageBox(0, "VBCLIPW is not running.", APP_TITLE, MB_OK | MB_ICONINFORMATION);
+			MessageBox(0, "BOXCLIPW is not running.", APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		}
 		return 0;
 	}
@@ -1812,12 +1812,12 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		return 0;
 	}
 	if (prev || running) {
-		MessageBox(0, "VBCLIPW is already running.\n\n"
-		           "Use VBCLIPW /U to unload it.", APP_TITLE, MB_OK | MB_ICONINFORMATION);
+		MessageBox(0, "BOXCLIPW is already running.\n\n"
+		           "Use BOXCLIPW /U to unload it.", APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
 	g_inst = inst;
-	cp = GetProfileInt("VBCLIP", "CodePage", 1252);
+	cp = GetProfileInt("BOXCLIP", "CodePage", 1252);
 	g_cp = cp_table((uint16_t)cp);
 	if (!g_cp) {
 		cp = 1252;
@@ -1850,19 +1850,19 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		char mode[16];
 		int m;
 
-		GetProfileString("VBCLIP", "Unicode", "Convert", mode, sizeof(mode));
+		GetProfileString("BOXCLIP", "Unicode", "Convert", mode, sizeof(mode));
 		m = xl_parse_mode(mode);
 		g_xlmode = m < 0 ? XL_CONVERT : (unsigned)m;
 		rtf_xl_mode = g_xlmode;
 	}
-	g_text_only = GetProfileInt("VBCLIP", "TextOnly", 0) != 0;
-	g_basic = GetProfileInt("VBCLIP", "BasicChars", 1) != 0;
-	g_show_icon = GetProfileInt("VBCLIP", "ShowIcon", 1) != 0;
+	g_text_only = GetProfileInt("BOXCLIP", "TextOnly", 0) != 0;
+	g_basic = GetProfileInt("BOXCLIP", "BasicChars", 1) != 0;
+	g_show_icon = GetProfileInt("BOXCLIP", "ShowIcon", 1) != 0;
 
 	memset(&wc, 0, sizeof(wc));
 	wc.lpfnWndProc = AgentWndProc;
 	wc.hInstance = inst;
-	wc.hIcon = LoadIcon(inst, "VBCLIPW");
+	wc.hIcon = LoadIcon(inst, "BOXCLIPW");
 	wc.hCursor = LoadCursor(0, IDC_ARROW);
 	wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
 	wc.lpszClassName = CLASS_NAME;
@@ -1871,7 +1871,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	}
 	if (g_show_icon) {
 		/* Lives as an icon; clicking it opens the settings menu. */
-		if (!CreateWindow(CLASS_NAME, "VBCLIP", WS_OVERLAPPEDWINDOW,
+		if (!CreateWindow(CLASS_NAME, "BOXCLIP", WS_OVERLAPPEDWINDOW,
 		                  CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, 0, 0, inst, NULL)) {
 			return 1;
 		}

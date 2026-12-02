@@ -1,5 +1,5 @@
 /*
- * VBCLIP - Unicode to guest code page, with look-alikes
+ * BOXCLIP - Unicode to guest code page, with look-alikes
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -31,7 +31,7 @@ unsigned xl_char(const uint16_t *hi, uint16_t u, uint16_t lo, unsigned mode, uin
 /* Mode names for switches and WIN.INI: "Convert", "Strip", "Raw" (xlat.c). */
 int xl_parse_mode(const char *s);       /* -1 if unknown; any start of a name,
                                            case-insensitive */
-/* DOS: /X:mode in the VBCLIP environment variable, or -1. */
+/* DOS: /X:mode in the BOXCLIP environment variable, or -1. */
 int xl_env_mode(void);
 extern const char *const xl_mode_names[XL_MODES];
 

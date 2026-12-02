@@ -1,5 +1,5 @@
 /*
- * VBCLIP - code page <-> UTF-16 conversion
+ * BOXCLIP - code page <-> UTF-16 conversion
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@
 
 /* --- Code pages --- */
 
-/** Upper-half table for a code page, or 0 if VBCLIP doesn't know it. */
+/** Upper-half table for a code page, or 0 if BOXCLIP doesn't know it. */
 const uint16_t *cp_table(uint16_t cp);
 
 /** One code page byte to UTF-16. */

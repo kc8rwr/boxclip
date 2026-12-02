@@ -1,14 +1,14 @@
 /*
- * VBCLIP - copy and paste text between DOS and the VirtualBox host clipboard
+ * BOXCLIP - copy and paste text between DOS and the VirtualBox host clipboard
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- *   dir | VBCLIP          copy command output to the host clipboard
- *   VBCLIP < FILE.TXT     copy a file to the host clipboard
- *   VBCLIP /P > FILE.TXT  paste the host clipboard into a file
- *   VBCLIP /P             show the host clipboard
- *   VBCLIP /F             save files copied on the host here (/L lists them)
- *   VBCLIP /F FILES...    put DOS files on the host clipboard
+ *   dir | BOXCLIP          copy command output to the host clipboard
+ *   BOXCLIP < FILE.TXT     copy a file to the host clipboard
+ *   BOXCLIP /P > FILE.TXT  paste the host clipboard into a file
+ *   BOXCLIP /P             show the host clipboard
+ *   BOXCLIP /F             save files copied on the host here (/L lists them)
+ *   BOXCLIP /F FILES...    put DOS files on the host clipboard
  *
  * Under the hood this is the guest half of VirtualBox's Shared Clipboard
  * service, reached over HGCM like the official Guest Additions do.
@@ -32,12 +32,12 @@
 #include "vbfiles.h"
 
 /* Test builds for shells without 2> (e.g. DOSBox): send messages to stdout. */
-#ifdef VBCLIP_MSG_STDOUT
+#ifdef BOXCLIP_MSG_STDOUT
 #undef stderr
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "1.5"
+#define BOXCLIP_VERSION "1.5"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -69,27 +69,27 @@ static void say(const char *msg)
 static void usage(void)
 {
 	fputs(
-		"VBCLIP " VBCLIP_VERSION " - DOS <-> VirtualBox host clipboard\n"
+		"BOXCLIP " BOXCLIP_VERSION " - DOS <-> VirtualBox host clipboard\n"
 		"\n"
-		"  command | VBCLIP     Copy the command's output to the host clipboard\n"
-		"  VBCLIP < file        Copy a text file to the host clipboard\n"
-		"  VBCLIP /P            Paste the host clipboard to the screen\n"
-		"  VBCLIP /P > file     Paste the host clipboard into a file\n"
-		"  VBCLIP /F            Save files copied on the host into this directory\n"
-		"  VBCLIP /F /L         List the files copied on the host\n"
-		"  VBCLIP /F files...   Put DOS files/folders on the host clipboard\n"
+		"  command | BOXCLIP     Copy the command's output to the host clipboard\n"
+		"  BOXCLIP < file        Copy a text file to the host clipboard\n"
+		"  BOXCLIP /P            Paste the host clipboard to the screen\n"
+		"  BOXCLIP /P > file     Paste the host clipboard into a file\n"
+		"  BOXCLIP /F            Save files copied on the host into this directory\n"
+		"  BOXCLIP /F /L         List the files copied on the host\n"
+		"  BOXCLIP /F files...   Put DOS files/folders on the host clipboard\n"
 		"\n"
 		"  /O      With /F: replace existing files\n"
 		"  /W      Use the Windows clipboard instead of the host's (DOS box)\n"
 		"  /C:nnn  Use code page nnn instead of the active one\n"
 		"  /X:mode Pasting, characters the code page lacks: CONVERT to look-alikes\n"
-		"          (default), STRIP them, or RAW (UTF-8).  SET VBCLIP=/X:mode\n"
+		"          (default), STRIP them, or RAW (UTF-8).  SET BOXCLIP=/X:mode\n"
 		"          sets your default.\n"
 		"  /Q      Quiet: no status messages\n"
 		"\n"
 		"Exit codes: 0 done, 1 host clipboard has no text (/F: no files), 2 error.\n"
 		"\n"
-		"When copying, VBCLIP stays until you press a key, because the host\n"
+		"When copying, BOXCLIP stays until you press a key, because the host\n"
 		"fetches the text from the guest at the moment you paste it there.\n",
 		stderr);
 }
@@ -109,12 +109,12 @@ static int stdin_is_console(void)
 
 static void fail(const char *step, int32_t rc)
 {
-	fprintf(stderr, "VBCLIP: %s: %s\n", step, shcl_strerror(rc));
+	fprintf(stderr, "BOXCLIP: %s: %s\n", step, shcl_strerror(rc));
 }
 
-/* Connects to the host clipboard.  Returns 0 when connected, 1 when VBCLIP
+/* Connects to the host clipboard.  Returns 0 when connected, 1 when BOXCLIP
  * should use the Windows clipboard instead (a Windows DOS box where the
- * VBCLIPW agent holds the host connection), -1 on error (already reported). */
+ * BOXCLIPW agent holds the host connection), -1 on error (already reported). */
 static int open_clipboard(shcl_t *s)
 {
 	int32_t rc;
@@ -123,7 +123,7 @@ static int open_clipboard(shcl_t *s)
 		if (winclip_available()) {
 			return 1;
 		}
-		fputs("VBCLIP: /W needs a DOS box under Windows 3.x in 386 enhanced mode\n",
+		fputs("BOXCLIP: /W needs a DOS box under Windows 3.x in 386 enhanced mode\n",
 		      stderr);
 		return -1;
 	}
@@ -146,20 +146,20 @@ static int paste_via_windows(void)
 	unsigned written;
 
 	if (size == 0) {
-		say("VBCLIP: the clipboard has no text\n");
+		say("BOXCLIP: the clipboard has no text\n");
 		return EXIT_NOTEXT;
 	}
 	buf = dos_alloc(size + 1);
 	if (!buf) {
 		fprintf(stderr,
-		        "VBCLIP: Windows clipboard text is too big for DOS memory\n"
+		        "BOXCLIP: Windows clipboard text is too big for DOS memory\n"
 		        "        (about %lu characters; up to about %lu fit here)\n",
 		        (unsigned long)size, (unsigned long)dos_maxfree());
 		return EXIT_ERROR;
 	}
 	if (winclip_get_text(buf)) {
 		dos_free(buf);
-		fputs("VBCLIP: couldn't read the Windows clipboard\n", stderr);
+		fputs("BOXCLIP: couldn't read the Windows clipboard\n", stderr);
 		return EXIT_ERROR;
 	}
 	/* Write up to the terminating NUL, in chunks. */
@@ -194,13 +194,13 @@ static int copy_via_windows(uint32_t lin, uint32_t len)
 	len = i;
 	*(uint8_t __far *)lin_ptr(lin + len) = 0;
 	if (winclip_put_text(lin, len)) {
-		fputs("VBCLIP: couldn't write the Windows clipboard\n", stderr);
+		fputs("BOXCLIP: couldn't write the Windows clipboard\n", stderr);
 		return EXIT_ERROR;
 	}
 	if (!g_quiet) {
-		fprintf(stderr, "VBCLIP: %lu characters copied to the Windows clipboard%s\n",
+		fprintf(stderr, "BOXCLIP: %lu characters copied to the Windows clipboard%s\n",
 		        (unsigned long)len,
-		        g_force_windows ? "." : "\n        (the VBCLIPW agent passes them to the host).");
+		        g_force_windows ? "." : "\n        (the BOXCLIPW agent passes them to the host).");
 	}
 	return EXIT_OK;
 }
@@ -327,7 +327,7 @@ static int32_t read_text(shcl_t *s, uint32_t lin, uint32_t phys, uint32_t cb, ui
 static void too_big(uint32_t cb, const char *why)
 {
 	fprintf(stderr,
-	        "VBCLIP: host clipboard text is too big for DOS memory\n"
+	        "BOXCLIP: host clipboard text is too big for DOS memory\n"
 	        "        (about %lu characters; up to about %lu fit here)\n",
 	        (unsigned long)(cb / 2), (unsigned long)(dos_maxfree() / 2));
 	if (why) {
@@ -342,11 +342,11 @@ static int report_read_error(int32_t rc, uint32_t needed)
 		return EXIT_ERROR;
 	}
 	if (rc == VINF_BUFFER_OVERFLOW) {
-		fputs("VBCLIP: host clipboard kept changing size; try again\n", stderr);
+		fputs("BOXCLIP: host clipboard kept changing size; try again\n", stderr);
 		return EXIT_ERROR;
 	}
 	(void)needed;
-	say("VBCLIP: the host clipboard has no text\n");
+	say("BOXCLIP: the host clipboard has no text\n");
 	return EXIT_NOTEXT;
 }
 
@@ -378,7 +378,7 @@ static int paste_via_xms(shcl_t *s, uint32_t cb)
 
 			shcl_close(s);
 			fprintf(stderr,
-			        "VBCLIP: not enough free XMS for the host clipboard text\n"
+			        "BOXCLIP: not enough free XMS for the host clipboard text\n"
 			        "        (need %lu KB, largest free block %lu KB)\n",
 			        (unsigned long)((cb + 1023) / 1024), (unsigned long)(avail / 1024));
 			return EXIT_ERROR;
@@ -403,7 +403,7 @@ static int paste_via_xms(shcl_t *s, uint32_t cb)
 	chunk = dos_alloc(16384);
 	if (!chunk) {
 		xms_release(handle);
-		fputs("VBCLIP: not enough memory\n", stderr);
+		fputs("BOXCLIP: not enough memory\n", stderr);
 		return EXIT_ERROR;
 	}
 
@@ -413,7 +413,7 @@ static int paste_via_xms(shcl_t *s, uint32_t cb)
 		unsigned n = (units - off > 8192) ? 8192 : (unsigned)(units - off);
 
 		if (xms_copy_down(handle, off * 2, lin_ptr(chunk), (uint32_t)n * 2)) {
-			fputs("VBCLIP: XMS copy failed\n", stderr);
+			fputs("BOXCLIP: XMS copy failed\n", stderr);
 			break;
 		}
 		emit_units(&st, (const uint16_t __far *)lin_ptr(chunk), n);
@@ -481,7 +481,7 @@ static int do_paste(void)
 		}
 		if (have_report && !(formats & SHCL_FMT_UNICODETEXT)) {
 			shcl_close(&s);
-			say("VBCLIP: the host clipboard has no text\n");
+			say("BOXCLIP: the host clipboard has no text\n");
 			return EXIT_NOTEXT;
 		}
 	}
@@ -632,7 +632,7 @@ static int serve_host(shcl_t *s, uint32_t text, uint32_t textcb)
 			}
 			/* Someone copied something else on the host: our text is no
 			 * longer what the host clipboard holds, so we're done. */
-			say("VBCLIP: host clipboard changed\n");
+			say("BOXCLIP: host clipboard changed\n");
 			goto finished;
 
 		case SHCL_MSG_QUIT:
@@ -651,7 +651,7 @@ static int serve_host(shcl_t *s, uint32_t text, uint32_t textcb)
 
 finished:
 	if (!g_quiet) {
-		fprintf(stderr, "VBCLIP: done (host fetched the text %u time%s)\n",
+		fprintf(stderr, "BOXCLIP: done (host fetched the text %u time%s)\n",
 		        served, served == 1 ? "" : "s");
 	}
 	return EXIT_OK;
@@ -680,7 +680,7 @@ static int do_copy(void)
 	}
 	block = dos_alloc(blockcb);
 	if (!block) {
-		fputs("VBCLIP: not enough memory\n", stderr);
+		fputs("BOXCLIP: not enough memory\n", stderr);
 		return EXIT_ERROR;
 	}
 	cap = (blockcb - 2) / 5;
@@ -690,7 +690,7 @@ static int do_copy(void)
 		unsigned got = 0;
 
 		if (want == 0) {
-			fputs("VBCLIP: input too large, truncated\n", stderr);
+			fputs("BOXCLIP: input too large, truncated\n", stderr);
 			break;
 		}
 		if (_dos_read(0, lin_ptr(block + len), want, &got) || got == 0) {
@@ -749,7 +749,7 @@ static int do_copy(void)
 		return EXIT_ERROR;
 	}
 	if (!g_quiet) {
-		fprintf(stderr, "VBCLIP: %lu characters offered to the host clipboard.\n"
+		fprintf(stderr, "BOXCLIP: %lu characters offered to the host clipboard.\n"
 		                "        Paste on the host, then press any key here.\n",
 		        (unsigned long)(units - 1));
 	}
@@ -808,7 +808,7 @@ int main(int argc, char **argv)
 		case 'X':
 			xlmode = xl_parse_mode(a[2] == ':' ? a + 3 : a + 2);
 			if (xlmode < 0) {
-				fputs("VBCLIP: /X must be CONVERT, STRIP or RAW\n", stderr);
+				fputs("BOXCLIP: /X must be CONVERT, STRIP or RAW\n", stderr);
 				return EXIT_ERROR;
 			}
 			break;
@@ -833,7 +833,7 @@ int main(int argc, char **argv)
 	}
 	g_cp = cp_table(g_cpnum);
 	if (!g_cp) {
-		fprintf(stderr, "VBCLIP: code page %u not supported, using 437\n", g_cpnum);
+		fprintf(stderr, "BOXCLIP: code page %u not supported, using 437\n", g_cpnum);
 		g_cp = cp_table(437);
 	}
 

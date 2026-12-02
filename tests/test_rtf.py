@@ -14,7 +14,7 @@ TOP = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp()
 exe = os.path.join(tmp, "rtfconv")
 subprocess.check_call(["gcc", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover",
-                       "-Wall", "-Wextra", "-Werror", "-DVBCLIP_WIN", "-I", os.path.join(TOP, "src"),
+                       "-Wall", "-Wextra", "-Werror", "-DBOXCLIP_WIN", "-I", os.path.join(TOP, "src"),
                        "-o", exe, os.path.join(HERE, "rtfconv.c"),
                        os.path.join(TOP, "src", "rtf.c"), os.path.join(TOP, "src", "xlat.c"),
                        os.path.join(TOP, "src", "cptab.c"), os.path.join(TOP, "src", "translit.c")])

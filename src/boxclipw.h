@@ -1,6 +1,6 @@
-/* VBCLIPW resource IDs.  SPDX-License-Identifier: GPL-2.0-or-later */
-#ifndef VBCLIPW_H
-#define VBCLIPW_H
+/* BOXCLIPW resource IDs.  SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef BOXCLIPW_H
+#define BOXCLIPW_H
 
 #define DLG_FOLDER      100
 #define DLG_PROGRESS    101

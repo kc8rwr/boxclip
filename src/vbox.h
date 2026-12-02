@@ -1,5 +1,5 @@
 /*
- * VBCLIP - VMMDev transport and HGCM calls
+ * BOXCLIP - VMMDev transport and HGCM calls
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

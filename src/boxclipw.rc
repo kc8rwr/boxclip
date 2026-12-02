@@ -1,8 +1,8 @@
-/* VBCLIPW resources.  SPDX-License-Identifier: GPL-2.0-or-later */
+/* BOXCLIPW resources.  SPDX-License-Identifier: GPL-2.0-or-later */
 #include <windows.h>
-#include "vbclipw.h"
+#include "boxclipw.h"
 
-VBCLIPW ICON "vbclipw.ico"
+BOXCLIPW ICON "boxclipw.ico"
 
 DLG_FOLDER DIALOG 20, 12, 232, 206
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU

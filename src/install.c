@@ -1,5 +1,5 @@
 /*
- * VBCLIP - installer (DOS)
+ * BOXCLIP - installer (DOS)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -10,9 +10,9 @@
  *
  * Copies the programs and docs, then (each one asked first):
  *   - adds the folder to the PATH in AUTOEXEC.BAT,
- *   - loads VBPASTE from AUTOEXEC.BAT,
- *   - starts VBCLIPW with Windows (load= in WIN.INI).
- * Edited files are backed up first (AUTOEXEC.VBK, WIN.VBK) unless a backup
+ *   - loads BOXPASTE from AUTOEXEC.BAT,
+ *   - starts BOXCLIPW with Windows (load= in WIN.INI).
+ * Edited files are backed up first (AUTOEXEC.BXK, WIN.BXK) unless a backup
  * already exists, lines are never added twice, and an older install's
  * lines are updated rather than duplicated.  New AUTOEXEC.BAT lines go
  * before the line that starts Windows, if there is one.
@@ -35,8 +35,8 @@
 #define MAX_FILE    60000U
 
 static const char *const g_files[] = {
-	"VBCLIP.EXE", "VBCLIPW.EXE", "VBPASTE.EXE", "INSTALL.EXE",
-	"VBCLIP.TXT", "COPYING.TXT", 0
+	"BOXCLIP.EXE", "BOXCLIPW.EXE", "BOXPASTE.EXE", "INSTALL.EXE",
+	"BOXCLIP.TXT", "COPYING.TXT", 0
 };
 
 static int g_yes;                       /* /Y: take every default */
@@ -326,7 +326,7 @@ static void text_set(text_t *t, int at, const char *s)
 }
 
 /* Writes the file back through a temporary file, keeping the first
- * backup (NAME.VBK). */
+ * backup (NAME.BXK). */
 static int text_save(text_t *t, const char *path)
 {
 	char tmp[MAX_PATH], bak[MAX_PATH], *dot;
@@ -340,7 +340,7 @@ static int text_save(text_t *t, const char *path)
 	}
 	strcpy(bak, tmp);
 	strcat(tmp, ".$$$");
-	strcat(bak, ".VBK");
+	strcat(bak, ".BXK");
 
 	f = fopen(tmp, "wb");
 	if (!f) {
@@ -447,7 +447,7 @@ static int find_entry(const char *val, const char *dir)
 		size_t m = n;
 
 		while (m > 3 && p[m - 1] == '\\') {
-			m--;                        /* C:\VBCLIP\ = C:\VBCLIP */
+			m--;                        /* C:\BOXCLIP\ = C:\BOXCLIP */
 		}
 		if (m == dl && ieq(p, dir, dl)) {
 			return (int)(p - val);
@@ -523,18 +523,18 @@ static void autoexec_path(text_t *t, int add)
 	}
 }
 
-/* Lines that run VBPASTE: updates (or removes) them; returns how many. */
-static int autoexec_vbpaste(text_t *t, int add)
+/* Lines that run BOXPASTE: updates (or removes) them; returns how many. */
+static int autoexec_boxpaste(text_t *t, int add)
 {
 	char line[300], prog[MAX_PATH];
 	int i, found = 0;
 
-	join(prog, g_dest, "VBPASTE.EXE");
+	join(prog, g_dest, "BOXPASTE.EXE");
 	for (i = 0; i < t->n; i++) {
 		size_t len;
 		const char *w = first_word(t->line[i], &len);
 
-		if (!len || !names_program(w, len, "VBPASTE")) {
+		if (!len || !names_program(w, len, "BOXPASTE")) {
 			continue;
 		}
 		found++;
@@ -543,7 +543,7 @@ static int autoexec_vbpaste(text_t *t, int add)
 			i--;
 			continue;
 		}
-		/* Same prefix (LH...) and switches, this copy of VBPASTE. */
+		/* Same prefix (LH...) and switches, this copy of BOXPASTE. */
 		if ((size_t)(w - t->line[i]) + strlen(prog) + strlen(w + len) < sizeof(line)) {
 			sprintf(line, "%.*s%s%s", (int)(w - t->line[i]), t->line[i], prog, w + len);
 			if (strcmp(line, t->line[i])) {
@@ -564,7 +564,7 @@ static void winini_load_line(text_t *t, int add)
 	char line[600], prog[MAX_PATH];
 	int i, sec = -1, load = -1;
 
-	join(prog, g_dest, "VBCLIPW.EXE");
+	join(prog, g_dest, "BOXCLIPW.EXE");
 	for (i = 0; i < t->n; i++) {
 		const char *s = t->line[i];
 
@@ -604,7 +604,7 @@ static void winini_load_line(text_t *t, int add)
 		return;
 	}
 
-	/* Rebuild the load= list without any VBCLIPW, then add ours. */
+	/* Rebuild the load= list without any BOXCLIPW, then add ours. */
 	{
 		const char *s = strchr(t->line[load], '=') + 1;
 		size_t n = (size_t)(s - t->line[load]);
@@ -621,7 +621,7 @@ static void winini_load_line(text_t *t, int add)
 			if (!w) {
 				break;
 			}
-			if (!names_program(s, w, "VBCLIPW") && strlen(line) + w + 2 < sizeof(line)) {
+			if (!names_program(s, w, "BOXCLIPW") && strlen(line) + w + 2 < sizeof(line)) {
 				if (line[strlen(line) - 1] != '=') {
 					strcat(line, " ");
 				}
@@ -723,7 +723,7 @@ static int copy_file(const char *from, const char *to)
 
 static text_t t;                        /* big: kept off the stack */
 
-static int edit_autoexec(int path, int vbpaste, int add)
+static int edit_autoexec(int path, int boxpaste, int add)
 {
 	char file[MAX_PATH];
 
@@ -738,8 +738,8 @@ static int edit_autoexec(int path, int vbpaste, int add)
 	if (path) {
 		autoexec_path(&t, add);
 	}
-	if (vbpaste) {
-		autoexec_vbpaste(&t, add);
+	if (boxpaste) {
+		autoexec_boxpaste(&t, add);
 	}
 	if (t.changed) {
 		if (text_save(&t, file) != 0) {
@@ -785,14 +785,14 @@ static int install(void)
 	int i, reboot = 0, same;
 
 	if (!g_dest[0]) {
-		sprintf(g_dest, "%c:\\VBCLIP", boot_drive());
+		sprintf(g_dest, "%c:\\BOXCLIP", boot_drive());
 		while (!g_yes) {
 			ask_line("Install into", g_dest, sizeof(g_dest));
 			norm_path(g_dest);
 			if (is_full_path(g_dest) && !strchr(g_dest, ' ') && strlen(g_dest) < 60) {
 				break;
 			}
-			puts("Please give a full path such as C:\\VBCLIP (no spaces).");
+			puts("Please give a full path such as C:\\BOXCLIP (no spaces).");
 		}
 	}
 
@@ -813,7 +813,7 @@ static int install(void)
 			}
 			if (copy_file(from, to) != 0) {
 				printf("\nCouldn't copy %s to %s", g_files[i], g_dest);
-				if (!strcmp(g_files[i], "VBCLIPW.EXE")) {
+				if (!strcmp(g_files[i], "BOXCLIPW.EXE")) {
 					printf(" (is it running? Close Windows first)");
 				}
 				puts(".");
@@ -829,11 +829,11 @@ static int install(void)
 	/* 2. AUTOEXEC.BAT. */
 	puts("");
 	{
-		int path = yes_no("Add it to the PATH in AUTOEXEC.BAT, so VBCLIP works from any folder?", 1);
-		int vbpaste = yes_no("Load VBPASTE from AUTOEXEC.BAT (paste with Ctrl+Alt+V in DOS programs)?", 1);
+		int path = yes_no("Add it to the PATH in AUTOEXEC.BAT, so BOXCLIP works from any folder?", 1);
+		int boxpaste = yes_no("Load BOXPASTE from AUTOEXEC.BAT (paste with Ctrl+Alt+V in DOS programs)?", 1);
 
-		if (path || vbpaste) {
-			if (edit_autoexec(path, vbpaste, 1) > 0) {
+		if (path || boxpaste) {
+			if (edit_autoexec(path, boxpaste, 1) > 0) {
 				reboot = 1;
 			}
 		}
@@ -855,7 +855,7 @@ static int install(void)
 		if (!exists(ini)) {
 			printf("No WIN.INI in %s; skipping Windows.\n", windir);
 		} else {
-			sprintf(q, "Start VBCLIPW with Windows (load= in %s)?", ini);
+			sprintf(q, "Start BOXCLIPW with Windows (load= in %s)?", ini);
 			if (yes_no(q, 1)) {
 				edit_winini(windir, 1);
 			}
@@ -865,13 +865,13 @@ static int install(void)
 	}
 
 	puts("");
-	printf("VBCLIP %s is installed in %s.  Read %s\\VBCLIP.TXT for how to use it.\n",
+	printf("BOXCLIP %s is installed in %s.  Read %s\\BOXCLIP.TXT for how to use it.\n",
 	       VERSION, g_dest, g_dest);
 	if (reboot) {
 		puts("Restart the computer for the AUTOEXEC.BAT changes to take effect.");
 	}
 	if (windows_running()) {
-		puts("Restart Windows to start the new VBCLIPW.");
+		puts("Restart Windows to start the new BOXCLIPW.");
 	}
 	return 0;
 }
@@ -881,7 +881,7 @@ static int uninstall(void)
 	char file[MAX_PATH], windir[MAX_PATH];
 	int i;
 
-	printf("This removes VBCLIP from %s and takes it out of AUTOEXEC.BAT and WIN.INI.\n", g_dest);
+	printf("This removes BOXCLIP from %s and takes it out of AUTOEXEC.BAT and WIN.INI.\n", g_dest);
 	if (!g_yes && !yes_no("Uninstall?", 0)) {
 		return 1;
 	}
@@ -915,7 +915,7 @@ int main(int argc, char **argv)
 	char *slash;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
-	printf("VBCLIP %s setup -- VirtualBox clipboard for DOS and Windows 3.x\n\n", VERSION);
+	printf("BOXCLIP %s setup -- VirtualBox clipboard for DOS and Windows 3.x\n\n", VERSION);
 
 	/* Where this INSTALL.EXE and the files to copy are. */
 	_fullpath(g_src, argv[0], sizeof(g_src));
@@ -954,7 +954,7 @@ int main(int argc, char **argv)
 	}
 
 	if (windows_running()) {
-		puts("Windows is running.  It's best to install from plain DOS: VBCLIPW.EXE\n"
+		puts("Windows is running.  It's best to install from plain DOS: BOXCLIPW.EXE\n"
 		     "can't be replaced while it runs, and the changes take effect after a\n"
 		     "restart anyway.");
 		if (!yes_no("Continue anyway?", 0)) {
@@ -970,7 +970,7 @@ int main(int argc, char **argv)
 		return uninstall();
 	}
 	if (g_dest[0] && (!is_full_path(g_dest) || strchr(g_dest, ' '))) {
-		puts("/D needs a full path such as C:\\VBCLIP.");
+		puts("/D needs a full path such as C:\\BOXCLIP.");
 		return 1;
 	}
 	return install();

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Draws VBCLIPW's 32x32, 16-colour icon (a clipboard with a blue box) and
+# Draws BOXCLIPW's 32x32, 16-colour icon (a clipboard with a blue box) and
 # writes it as a Windows 3.x .ICO.  Run from the repository top:
-#   python3 tools/mkicon.py src/vbclipw.ico
+#   python3 tools/mkicon.py src/boxclipw.ico
 # SPDX-License-Identifier: GPL-2.0-or-later
 import struct, sys
 

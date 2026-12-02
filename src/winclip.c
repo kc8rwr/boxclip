@@ -1,5 +1,5 @@
 /*
- * VBCLIP - the Windows clipboard from a DOS box (INT 2Fh/17xxh)
+ * BOXCLIP - the Windows clipboard from a DOS box (INT 2Fh/17xxh)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

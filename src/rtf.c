@@ -1,12 +1,12 @@
 /*
- * VBCLIP - HTML <-> RTF conversion for the Windows 3.x clipboard
+ * BOXCLIP - HTML <-> RTF conversion for the Windows 3.x clipboard
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * See rtf.h.  Neither converter is a full parser: they read what browsers,
  * office suites and Windows 3.x word processors put on the clipboard and
  * skip anything they don't understand.  State is kept in static variables
- * rather than on the stack (VBCLIPW has a small stack).
+ * rather than on the stack (BOXCLIPW has a small stack).
  */
 
 #include <string.h>

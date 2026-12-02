@@ -1,5 +1,5 @@
 /*
- * VBCLIP - platform layer for Windows 3.x (protected mode)
+ * BOXCLIP - platform layer for Windows 3.x (protected mode)
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

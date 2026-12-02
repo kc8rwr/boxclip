@@ -1,5 +1,5 @@
 /*
- * VBCLIP - DIB (device-independent bitmap) conversion for Windows 3.x
+ * BOXCLIP - DIB (device-independent bitmap) conversion for Windows 3.x
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

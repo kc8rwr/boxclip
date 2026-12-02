@@ -1,9 +1,9 @@
-# VBCLIP - Open Watcom wmake file
+# BOXCLIP - Open Watcom wmake file
 # Copyright (C) 2026 Leif Burrow
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Build with:  wmake          (all programs)
-#              wmake vbclip.exe / vbclipw.exe / vbpaste.exe
+#              wmake boxclip.exe / boxclipw.exe / boxpaste.exe
 # Built with Open Watcom 2.0, hosted on Linux; DOS/Windows hosts should work.
 
 CC = wcc
@@ -15,33 +15,33 @@ LD = wlink
 # Linux headers (lh), which breaks these builds.
 COMMON  = -ms -3 -os -s -zq -wx -we -i=src
 
-# VBCLIP.EXE: DOS command-line tool.
+# BOXCLIP.EXE: DOS command-line tool.
 DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
 
-# VBPASTE.EXE's resident part: its own segments, no runtime calls, ss != ds.
+# BOXPASTE.EXE's resident part: its own segments, no runtime calls, ss != ds.
 # Resident-part flags (own RES_ segments, ss != ds, no stack checks) as in
 # Javier S. Pedro's VBADOS makefile.
 TSRFLAGS = $(DOSFLAGS) -zu -s -g=RES_GROUP -nd=RES -nt=RES_TEXT -nc=RES_CODE
 
-# VBCLIPW.EXE: Windows 3.x clipboard agent.
-WINFLAGS = -bt=windows -zW -dVBCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
+# BOXCLIPW.EXE: Windows 3.x clipboard agent.
+WINFLAGS = -bt=windows -zW -dBOXCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
-DOSOBJS = translit.obj vbclip.obj vbfiles.obj shcltx.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
-PASTEOBJS = tsrstub.obj pastetsr.obj translit.tob vbpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
-WINOBJS = translit.wob vbclipw.wob vbfiles.wob shcltx.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
+DOSOBJS = translit.obj boxclip.obj vbfiles.obj shcltx.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
+PASTEOBJS = tsrstub.obj pastetsr.obj translit.tob boxpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
+WINOBJS = translit.wob boxclipw.wob vbfiles.wob shcltx.wob shcl.wob vbox.wob plat_w16.wob xlat.wob dib.wob rtf.wob cptab.wob
 
 .EXTENSIONS:
 .EXTENSIONS: .exe .obj .wob .tob .c .h .asm
 
 .c: src
 
-all: vbclip.exe vbclipw.exe vbpaste.exe install.exe .SYMBOLIC
+all: boxclip.exe boxclipw.exe boxpaste.exe install.exe .SYMBOLIC
 
-vbclip.exe: $(DOSOBJS)
+boxclip.exe: $(DOSOBJS)
 	$(LD) op quiet system dos name $@ file { $(DOSOBJS) }
 
-vbpaste.obj: src/vbpaste.c src/pastetsr.h src/vbox.h src/vmmdev.h
-	$(CC) $(DOSFLAGS) -fo=$@ src/vbpaste.c
+boxpaste.obj: src/boxpaste.c src/pastetsr.h src/vbox.h src/vmmdev.h
+	$(CC) $(DOSFLAGS) -fo=$@ src/boxpaste.c
 
 # Large model: WIN.INI and AUTOEXEC.BAT are edited in far memory.
 install.obj: src/install.c
@@ -50,8 +50,8 @@ install.obj: src/install.c
 install.exe: install.obj
 	$(LD) op quiet system dos op stack=8k name $@ file install.obj
 
-vbpaste.exe: vbpaste.lnk $(PASTEOBJS)
-	$(LD) op quiet @vbpaste.lnk name $@ file { $(PASTEOBJS) }
+boxpaste.exe: boxpaste.lnk $(PASTEOBJS)
+	$(LD) op quiet @boxpaste.lnk name $@ file { $(PASTEOBJS) }
 
 tsrstub.obj: src/tsrstub.asm
 	wasm -q -fo=$@ src/tsrstub.asm
@@ -63,11 +63,11 @@ pastetsr.obj: src/pastetsr.c src/pastetsr.h src/vbox.h src/vmmdev.h src/translit
 translit.tob: src/translit.c src/translit.h
 	$(CC) $(TSRFLAGS) -dIN_TSR -fo=$@ src/translit.c
 
-vbclipw.res: src/vbclipw.rc src/vbclipw.h src/vbclipw.ico
-	wrc -q -r -bt=windows -i=src -i=$(%WATCOM)/h/win -fo=$@ src/vbclipw.rc
+boxclipw.res: src/boxclipw.rc src/boxclipw.h src/boxclipw.ico
+	wrc -q -r -bt=windows -i=src -i=$(%WATCOM)/h/win -fo=$@ src/boxclipw.rc
 
-vbclipw.exe: $(WINOBJS) vbclipw.res
-	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k op resource=vbclipw.res library commdlg, shell file { $(WINOBJS) }
+boxclipw.exe: $(WINOBJS) boxclipw.res
+	$(LD) op quiet system windows name $@ op stack=8k op heapsize=4k op resource=boxclipw.res library commdlg, shell file { $(WINOBJS) }
 
 .c.obj: .AUTODEPEND
 	$(CC) $(DOSFLAGS) -fo=$@ $<
@@ -76,4 +76,4 @@ vbclipw.exe: $(WINOBJS) vbclipw.res
 	$(CC) $(WINFLAGS) -fo=$@ $<
 
 clean: .SYMBOLIC
-	rm -f *.obj *.wob *.tob *.res vbclip.exe vbclipw.exe vbpaste.exe *.err *.map
+	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe *.err *.map

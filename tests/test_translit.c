@@ -1,7 +1,7 @@
 /*
  * Native test for translit.c, built twice (DOS and Windows code pages):
  *   gcc tests/test_translit.c src/translit.c src/xlat.c src/cptab.c -Isrc
- *   ... and again with -DVBCLIP_WIN
+ *   ... and again with -DBOXCLIP_WIN
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -40,7 +40,7 @@ static void conv(const uint16_t *hi, unsigned mode, const char *in, char *out)
 	out[o] = 0;
 }
 
-/* VBCLIPW's reduced tables: cp 12520 = 1252 without the post-Windows 3.1
+/* BOXCLIPW's reduced tables: cp 12520 = 1252 without the post-Windows 3.1
  * additions, 12521 = without all of 0x80-0x9F (BasicChars). */
 static uint16_t t_fonts[128], t_basic[128];
 
@@ -102,7 +102,7 @@ int main(void)
 	check(1252, XL_CONVERT, "\xe2\x80\x9cq\xe2\x80\x9d\xe2\x80\xa6\xe2\x84\xa2\xe2\x82\xac", "\x93q\x94\x85\x99\x80");
 	check(1252, XL_CONVERT, "\xc5\x81" "a", "La");
 	check(1250, XL_CONVERT, "\xc5\x81" "a", "\xa3" "a");                     /* Ł in 1250 */
-	/* VBCLIPW's Windows 3.1 tables */
+	/* BOXCLIPW's Windows 3.1 tables */
 	check(12520, XL_CONVERT, "\xe2\x80\x9cq\xe2\x80\x9d \xe2\x82\xac \xc5\xbe\xc5\xa1", "\x93q\x94 EUR z\x9a");
 	check(12521, XL_CONVERT, "\xe2\x80\x9cq\xe2\x80\x9d it\xe2\x80\x99s \xe2\x80\x94 \xe2\x80\xa6 \xe2\x84\xa2 \xc5\x93 \xc5\xa1 \xc2\xa9", "\"q\" it's -- ... (TM) oe s \xa9");
 	check(12521, XL_STRIP, "\xe2\x80\x9cq\xe2\x80\x9d \xc2\xa9", "q \xa9");
