@@ -448,6 +448,7 @@ typedef struct {
 	int8_t bold, italic, under, strike, vpos, font;
 	uint8_t size, space;
 	int8_t align;           /* 0 left, 1 centre, 2 right, -1 unchanged */
+	int8_t color;           /* colour table index, 0 auto, -1 unchanged */
 	int16_t counter;        /* ol: last item number; 0 for ul */
 } open_t;
 
@@ -458,6 +459,7 @@ static int skip_depth;          /* inside K_SKIP elements */
 /* Character state written to the RTF so far. */
 static int8_t cur_bold, cur_italic, cur_under, cur_strike, cur_vpos, cur_font;
 static uint8_t cur_size;
+static int8_t cur_color;
 
 /* Paragraph state. */
 static int doc_started;         /* a paragraph has been started */
@@ -481,6 +483,174 @@ static int in_pre(void)
 		}
 	}
 	return 0;
+}
+
+/* --- colours ---
+ * The colour table must come first in the RTF, so html_to_rtf() reads the
+ * HTML once just to collect the colours, then again to write. */
+
+#define MAX_COLORS 32
+
+static uint32_t colors[MAX_COLORS];     /* 0xRRGGBB */
+static int ncolors;
+static int collecting;
+
+static const struct { const char *name; uint32_t rgb; } color_names[] = {
+	{ "black", 0x000000UL }, { "silver", 0xC0C0C0UL }, { "gray", 0x808080UL },
+	{ "grey", 0x808080UL }, { "white", 0xFFFFFFUL }, { "maroon", 0x800000UL },
+	{ "red", 0xFF0000UL }, { "purple", 0x800080UL }, { "fuchsia", 0xFF00FFUL },
+	{ "magenta", 0xFF00FFUL }, { "green", 0x008000UL }, { "lime", 0x00FF00UL },
+	{ "olive", 0x808000UL }, { "yellow", 0xFFFF00UL }, { "navy", 0x000080UL },
+	{ "blue", 0x0000FFUL }, { "teal", 0x008080UL }, { "aqua", 0x00FFFFUL },
+	{ "cyan", 0x00FFFFUL }, { "orange", 0xFFA500UL }, { "brown", 0xA52A2AUL },
+	{ "pink", 0xFFC0CBUL }, { "darkred", 0x8B0000UL }, { "darkgreen", 0x006400UL },
+	{ "darkblue", 0x00008BUL }, { "darkgray", 0xA9A9A9UL }, { "darkgrey", 0xA9A9A9UL },
+	{ "lightgray", 0xD3D3D3UL }, { "lightgrey", 0xD3D3D3UL }, { "gold", 0xFFD700UL },
+	{ "darkorange", 0xFF8C00UL }, { "indigo", 0x4B0082UL }, { "violet", 0xEE82EEUL },
+	{ "crimson", 0xDC143CUL }, { "royalblue", 0x4169E1UL }, { "steelblue", 0x4682B4UL },
+	{ "forestgreen", 0x228B22UL }, { "seagreen", 0x2E8B57UL }, { "dimgray", 0x696969UL },
+	{ 0, 0 }
+};
+
+static int hex_val(int c)
+{
+	c = lower(c);
+	return is_digit(c) ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
+}
+
+/* Reads a CSS colour (lower case).  @returns 1 and sets *rgb, or 0. */
+static int parse_color(const char *v, uint32_t *rgb)
+{
+	int k, d[6];
+
+	while (*v == ' ') {
+		v++;
+	}
+	if (*v == '#') {
+		v++;
+		for (k = 0; k < 6 && hex_val(v[k]) >= 0; k++) {
+			d[k] = hex_val(v[k]);
+		}
+		if (k == 6) {
+			*rgb = ((uint32_t)(d[0] * 16 + d[1]) << 16) | ((uint32_t)(d[2] * 16 + d[3]) << 8) |
+			       (uint32_t)(d[4] * 16 + d[5]);
+			return 1;
+		}
+		if (k == 3 || k == 4) {         /* #rgb, #rgba */
+			*rgb = ((uint32_t)(d[0] * 17) << 16) | ((uint32_t)(d[1] * 17) << 8) |
+			       (uint32_t)(d[2] * 17);
+			return 1;
+		}
+		return 0;
+	}
+	if (!strncmp(v, "rgb", 3)) {
+		long c[4];
+		int n = 0;
+
+		v += 3;
+		if (*v == 'a') {
+			v++;
+		}
+		while (*v == ' ') {
+			v++;
+		}
+		if (*v++ != '(') {
+			return 0;
+		}
+		while (n < 4) {
+			long x = 0;
+			int pct = 0, any = 0, frac = 0;
+
+			while (*v == ' ' || *v == ',' || *v == '/') {
+				v++;
+			}
+			while (is_digit(*v)) {
+				x = x * 10 + (*v++ - '0');
+				any = 1;
+				if (x > 100000L) {
+					x = 100000L;
+				}
+			}
+			if (*v == '.') {
+				v++;
+				if (is_digit(*v)) {
+					frac = *v - '0';
+					any = 1;
+				}
+				while (is_digit(*v)) {
+					v++;
+				}
+			}
+			if (*v == '%') {
+				pct = 1;
+				v++;
+			}
+			if (!any) {
+				break;
+			}
+			if (n == 3) {
+				/* alpha: fully transparent means no colour */
+				if ((pct && x == 0) || (!pct && x == 0 && frac == 0)) {
+					return 0;
+				}
+			} else {
+				if (pct) {
+					x = x * 255 / 100;
+				}
+				c[n] = x > 255 ? 255 : x;
+			}
+			n++;
+		}
+		if (n < 3) {
+			return 0;
+		}
+		*rgb = ((uint32_t)c[0] << 16) | ((uint32_t)c[1] << 8) | (uint32_t)c[2];
+		return 1;
+	}
+	for (k = 0; color_names[k].name; k++) {
+		size_t len = strlen(color_names[k].name);
+
+		if (!strncmp(v, color_names[k].name, len) &&
+		    (v[len] == '\0' || v[len] == ' ' || v[len] == '!' || v[len] == ';')) {
+			*rgb = color_names[k].rgb;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* Colour table index for rgb (1-based; 0 is "automatic", used for black).
+ * While collecting, new colours are added; once the table is full, or
+ * when writing, the nearest colour is used. */
+static int8_t color_index(uint32_t rgb)
+{
+	int k, best = 0;
+	long best_d = 0x7FFFFFFFL;
+
+	if (rgb == 0) {
+		return 0;
+	}
+	for (k = 0; k < ncolors; k++) {
+		if (colors[k] == rgb) {
+			return (int8_t)(k + 1);
+		}
+	}
+	if (collecting && ncolors < MAX_COLORS) {
+		colors[ncolors++] = rgb;
+		return (int8_t)ncolors;
+	}
+	for (k = 0; k < ncolors; k++) {
+		long dr = (long)((colors[k] >> 16) & 255) - (long)((rgb >> 16) & 255);
+		long dg = (long)((colors[k] >> 8) & 255) - (long)((rgb >> 8) & 255);
+		long db = (long)(colors[k] & 255) - (long)(rgb & 255);
+		long dd = dr * dr + dg * dg + db * db;
+
+		if (dd < best_d) {
+			best_d = dd;
+			best = k + 1;
+		}
+	}
+	return (int8_t)best;
 }
 
 /* Parses a CSS style attribute for the properties we keep. */
@@ -584,6 +754,12 @@ static void apply_style(open_t *e, const char *s)
 					e->size = (uint8_t)half;
 				}
 			}
+		} else if (!strcmp(prop, "color")) {
+			uint32_t rgb;
+
+			if (parse_color(val, &rgb)) {
+				e->color = color_index(rgb);
+			}
 		} else if (!strcmp(prop, "text-align")) {
 			if (strstr(val, "center")) {
 				e->align = 1;
@@ -599,7 +775,7 @@ static void apply_style(open_t *e, const char *s)
 /* Writes control words for any character property that changed. */
 static void sync_chars(void)
 {
-	int8_t b = 0, it = 0, un = 0, sk = 0, vp = 0, fo = 1;
+	int8_t b = 0, it = 0, un = 0, sk = 0, vp = 0, fo = 1, co = 0;
 	uint8_t sz = 24;
 	int k;
 
@@ -611,9 +787,10 @@ static void sync_chars(void)
 		if (st[k].vpos >= 0) vp = st[k].vpos;
 		if (st[k].font >= 0) fo = st[k].font;
 		if (st[k].size) sz = st[k].size;
+		if (st[k].color >= 0) co = st[k].color;
 	}
 	if (b == cur_bold && it == cur_italic && un == cur_under && sk == cur_strike &&
-	    vp == cur_vpos && fo == cur_font && sz == cur_size) {
+	    vp == cur_vpos && fo == cur_font && sz == cur_size && co == cur_color) {
 		return;
 	}
 	if (b != cur_bold) puts_(b ? "\\b" : "\\b0");
@@ -629,9 +806,13 @@ static void sync_chars(void)
 		puts_("\\fs");
 		put_num(sz);
 	}
+	if (co != cur_color) {
+		puts_("\\cf");
+		put_num(co);
+	}
 	put(' ');
 	cur_bold = b; cur_italic = it; cur_under = un; cur_strike = sk;
-	cur_vpos = vp; cur_font = fo; cur_size = sz;
+	cur_vpos = vp; cur_font = fo; cur_size = sz; cur_color = co;
 }
 
 /* Starts a paragraph if one is due: \par, then the paragraph properties. */
@@ -943,6 +1124,7 @@ static void start_tag(const char *name, int self_close)
 	e->space = d->space;
 	e->align = !strcmp(name, "center") ? 1 : -1;
 	e->counter = 0;
+	e->color = -1;
 	if (g_align[0]) {
 		if (!strcmp(g_align, "center")) {
 			e->align = 1;
@@ -1120,12 +1302,13 @@ static int read_tag(void)
 			continue;
 		}
 		which = !strcmp(an, "style") ? 1 : !strcmp(an, "align") ? 2 : 0;
-		if (!strcmp(an, "face")) {
-			/* <font face=...>: kept as a style property. */
+		if (!strcmp(an, "face") || !strcmp(an, "color")) {
+			/* <font face=... color=...>: kept as style properties. */
 			size_t len = strlen(g_attr);
+			const char *prop = an[0] == 'f' ? ";font-family:" : ";color:";
 
-			if (len + 14 < sizeof(g_attr)) {
-				strcpy(g_attr + len, ";font-family:");
+			if (len + strlen(prop) + 1 < sizeof(g_attr)) {
+				strcpy(g_attr + len, prop);
 			}
 			which = 3;
 		}
@@ -1209,17 +1392,12 @@ static const char *charset_for(uint16_t cp)
 	return "0";
 }
 
-uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
-                     const uint16_t *hi, uint16_t cp)
+/* Resets the converter to the start of the input. */
+static void html_reset(const uint8_t H *in, uint32_t cb)
 {
-	const char *cs = charset_for(cp);
-
-	o_p = out;
-	o_n = 0;
 	i_p = in;
 	i_len = cb;
 	i_pos = 0;
-	g_hi = hi;
 	depth = 0;
 	skip_depth = 0;
 	doc_started = para_open = need_break = pending_space = 0;
@@ -1228,6 +1406,7 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 	cur_bold = cur_italic = cur_under = cur_strike = cur_vpos = 0;
 	cur_font = 1;
 	cur_size = 24;
+	cur_color = 0;
 
 	/* Encoding: UTF-16LE with a byte order mark, or UTF-16LE without one
 	 * (some programs; spotted by a zero high byte), otherwise UTF-8. */
@@ -1247,17 +1426,10 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 			i_pos++;
 		}
 	}
+}
 
-	puts_("{\\rtf1\\ansi\\ansicpg");
-	put_num(cp);
-	puts_("\\deff0{\\fonttbl{\\f0\\froman\\fcharset");
-	puts_(cs);
-	puts_(" Times New Roman;}{\\f1\\fmodern\\fcharset");
-	puts_(cs);
-	puts_(" Courier New;}{\\f2\\fswiss\\fcharset");
-	puts_(cs);
-	puts_(" Arial;}}\r\n\\f0\\fs24 ");
-
+static void html_body(void)
+{
 	while (!at_end()) {
 		uint32_t c = next_cp();
 
@@ -1276,6 +1448,72 @@ uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
 		}
 		text_char(c);
 	}
+}
+
+/* True if the input may mention a colour ("olor" in color=/color:). */
+static int may_have_colors(const uint8_t H *in, uint32_t cb)
+{
+	uint32_t k;
+
+	if (cb >= 2 && (in[1] == 0 || (in[0] == 0xFF && in[1] == 0xFE))) {
+		return 1;                       /* UTF-16: don't bother checking */
+	}
+	for (k = 0; k + 4 <= cb; k++) {
+		if (in[k] == 'o' && in[k + 1] == 'l' && in[k + 2] == 'o' && in[k + 3] == 'r') {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+uint32_t html_to_rtf(const uint8_t H *in, uint32_t cb, uint8_t H *out,
+                     const uint16_t *hi, uint16_t cp)
+{
+	const char *cs = charset_for(cp);
+	int k;
+
+	g_hi = hi;
+
+	/* Pass 1: collect the colours. */
+	ncolors = 0;
+	if (may_have_colors(in, cb)) {
+		collecting = 1;
+		o_p = 0;
+		html_reset(in, cb);
+		html_body();
+		collecting = 0;
+	}
+
+	/* Pass 2: write. */
+	o_p = out;
+	o_n = 0;
+	html_reset(in, cb);
+
+	puts_("{\\rtf1\\ansi\\ansicpg");
+	put_num(cp);
+	puts_("\\deff0{\\fonttbl{\\f0\\froman\\fcharset");
+	puts_(cs);
+	puts_(" Times New Roman;}{\\f1\\fmodern\\fcharset");
+	puts_(cs);
+	puts_(" Courier New;}{\\f2\\fswiss\\fcharset");
+	puts_(cs);
+	puts_(" Arial;}}");
+	if (ncolors) {
+		puts_("{\\colortbl;");
+		for (k = 0; k < ncolors; k++) {
+			puts_("\\red");
+			put_num((long)((colors[k] >> 16) & 255));
+			puts_("\\green");
+			put_num((long)((colors[k] >> 8) & 255));
+			puts_("\\blue");
+			put_num((long)(colors[k] & 255));
+			put(';');
+		}
+		put('}');
+	}
+	puts_("\r\n\\f0\\fs24 ");
+
+	html_body();
 
 	puts_("}");
 	put('\0');
@@ -1297,6 +1535,8 @@ typedef struct {
 	int16_t li;             /* left indent, twips */
 	int16_t font;
 	uint8_t sym;            /* font_sym of the current font */
+	uint8_t in_colortbl;
+	int16_t color;          /* \\cf index, 0 automatic */
 } rstate_t;
 
 static rstate_t rs[RTF_MAX_DEPTH];
@@ -1316,6 +1556,22 @@ static int fname_charset2;              /* \fcharset2: symbol font */
 static int h_para;                      /* <p> is open */
 static int h_open_b, h_open_i, h_open_u, h_open_s, h_open_v, h_open_span;
 static uint8_t h_span_size, h_span_mono;
+static int16_t h_span_color;
+
+#define RTF_MAX_COLORS 64
+static uint32_t rcolors[RTF_MAX_COLORS];        /* 0xRRGGBB, or 0xFFFFFFFF auto */
+static int nrcolors;
+static long col_r, col_g, col_b;
+static int col_set;
+
+/* The colour for \\cf index c, or -1 for automatic/unknown. */
+static long rtf_color(int c)
+{
+	if (c <= 0 || c >= nrcolors || rcolors[c] == 0xFFFFFFFFUL) {
+		return -1;
+	}
+	return (long)rcolors[c];
+}
 static int h_last_space;
 static int skip_bytes;                  /* still to skip after \u */
 static uint32_t pending_high;           /* high surrogate from \u */
@@ -1355,11 +1611,13 @@ static void open_para(void)
 
 static void sync_inline(void)
 {
-	int want_span = (r.size != 24) || r.mono;
+	long col = rtf_color(r.color);
+	int want_span = (r.size != 24) || r.mono || col >= 0;
 
 	if (h_open_b == r.bold && h_open_i == r.italic && h_open_u == r.under &&
 	    h_open_s == r.strike && h_open_v == r.vpos && h_open_span == want_span &&
-	    (!want_span || (h_span_size == r.size && h_span_mono == r.mono))) {
+	    (!want_span || (h_span_size == r.size && h_span_mono == r.mono &&
+	                    rtf_color(h_span_color) == col))) {
 		return;
 	}
 	close_inline();
@@ -1371,18 +1629,22 @@ static void sync_inline(void)
 			if (r.size & 1) {
 				puts_(".5");
 			}
-			puts_("pt");
-			if (r.mono) {
-				put(';');
-			}
+			puts_("pt;");
 		}
 		if (r.mono) {
-			puts_("font-family:'Courier New',monospace");
+			puts_("font-family:'Courier New',monospace;");
+		}
+		if (col >= 0) {
+			puts_("color:#");
+			put_hex2((unsigned)((col >> 16) & 255));
+			put_hex2((unsigned)((col >> 8) & 255));
+			put_hex2((unsigned)(col & 255));
 		}
 		puts_("\">");
 		h_open_span = 1;
 		h_span_size = r.size;
 		h_span_mono = r.mono;
+		h_span_color = r.color;
 	}
 	if (r.bold) { puts_("<b>"); h_open_b = 1; }
 	if (r.italic) { puts_("<i>"); h_open_i = 1; }
@@ -1494,7 +1756,7 @@ static void byte_char(uint8_t b)
 }
 
 static const char *const skip_dests[] = {
-	"colortbl", "stylesheet", "info", "pict", "object", "header", "headerl",
+	"stylesheet", "info", "pict", "object", "header", "headerl",
 	"headerr", "headerf", "footer", "footerl", "footerr", "footerf", "footnote",
 	"fldinst", "xe", "tc", "bkmkstart", "bkmkend", "themedata", "listtable",
 	"listoverridetable", "rsidtbl", "generator", "colorschememapping",
@@ -1531,10 +1793,29 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 			r.in_fonttbl = 1;
 			return;
 		}
+		if (!strcmp(w, "colortbl")) {
+			r.in_colortbl = 1;
+			col_set = 0;
+			col_r = col_g = col_b = 0;
+			return;
+		}
 		if (is_skip_dest(w)) {
 			r.skip = 1;
 			return;
 		}
+	}
+	if (r.in_colortbl) {
+		if (!strcmp(w, "red")) {
+			col_r = p;
+			col_set = 1;
+		} else if (!strcmp(w, "green")) {
+			col_g = p;
+			col_set = 1;
+		} else if (!strcmp(w, "blue")) {
+			col_b = p;
+			col_set = 1;
+		}
+		return;
 	}
 	if (r.in_fonttbl) {
 		if (!strcmp(w, "f")) {
@@ -1584,6 +1865,7 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 		r.bold = r.italic = r.under = r.strike = r.vpos = 0;
 		r.size = 24;
 		r.font = (int16_t)deff;
+		r.color = 0;
 		r.mono = (deff >= 0 && deff < MAX_FONTS) ? font_mono[deff] : 0;
 		r.sym = (deff >= 0 && deff < MAX_FONTS) ? font_sym[deff] : 0;
 	} else if (!strcmp(w, "fs")) {
@@ -1594,6 +1876,8 @@ static void ctrl_word(const char *w, int has_param, long p, int first_in_group, 
 		r.font = (int16_t)p;
 		r.mono = (p >= 0 && p < MAX_FONTS) ? font_mono[p] : 0;
 		r.sym = (p >= 0 && p < MAX_FONTS) ? font_sym[p] : 0;
+	} else if (!strcmp(w, "cf")) {
+		r.color = (int16_t)(p < 0 || p > 255 ? 0 : p);
 	} else if (!strcmp(w, "deff")) {
 		deff = (int)p;
 	} else if (!strcmp(w, "pard")) {
@@ -1656,6 +1940,10 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 	h_para = h_open_b = h_open_i = h_open_u = h_open_s = h_open_v = h_open_span = 0;
 	h_span_size = 24;
 	h_span_mono = 0;
+	h_span_color = 0;
+	nrcolors = 0;
+	col_set = 0;
+	col_r = col_g = col_b = 0;
 	h_last_space = 0;
 	skip_bytes = 0;
 	pending_high = 0;
@@ -1792,6 +2080,16 @@ uint32_t rtf_to_html(const uint8_t H *in, uint32_t cb, uint8_t H *out, const uin
 		}
 		first_in_group = 0;
 		if (c == '\r' || c == '\n') {
+			continue;
+		}
+		if (r.in_colortbl && !r.skip) {
+			if (c == ';' && nrcolors < RTF_MAX_COLORS) {
+				rcolors[nrcolors++] = col_set ?
+				    (((uint32_t)(col_r & 255) << 16) | ((uint32_t)(col_g & 255) << 8) |
+				     (uint32_t)(col_b & 255)) : 0xFFFFFFFFUL;
+				col_set = 0;
+				col_r = col_g = col_b = 0;
+			}
 			continue;
 		}
 		if (r.in_fonttbl && !r.skip) {

@@ -64,10 +64,11 @@ Paintbrush, or a Paintbrush picture into a host graphics program).
 
 Formatted text: word processors that use Rich Text Format on the
 clipboard (WordPerfect for Windows, Word for Windows, Ami Pro) get bold,
-italic, underline, headings, lists and so on from the host, which offers
-it as HTML (Firefox, LibreOffice and most Linux programs).  RTF copied in
-Windows reaches the host as HTML.  Colours, images and links are dropped;
-plain text is always offered as well.  Write 3.1 pastes plain text.
+italic, underline, sizes, text colour, headings, lists and so on from the
+host, which offers it as HTML (Firefox, LibreOffice and most Linux
+programs).  RTF copied in Windows reaches the host as HTML.  Background
+colours, images and links are dropped; plain text is always offered as
+well.  Write 3.1 pastes plain text.
 
 Start it from
 the load= line in WIN.INI (or the StartUp group); it has no window.

@@ -7,9 +7,10 @@
  * word processors (WordPerfect, Word for Windows, Ami Pro) exchange it as
  * "Rich Text Format".  These converters keep the common formatting:
  * bold, italic, underline, strike-through, superscript/subscript,
- * monospace, font size, headings, paragraphs, line breaks, lists, simple
- * tables (cells separated by tabs) and centred/right-aligned paragraphs.
- * Colours, images, links and exact layout are dropped.
+ * monospace, font size, text colour, headings, paragraphs, line breaks,
+ * lists, simple tables (cells separated by tabs) and centred/right-aligned
+ * paragraphs.  Background colours, images, links and exact layout are
+ * dropped.
  *
  * Both functions run in two passes: call with out == 0 to get the size
  * (including the terminating NUL), allocate, and call again.

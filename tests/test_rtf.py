@@ -199,6 +199,22 @@ r9, _ = to_rtf("Version:0.9\r\nStartHTML:0000000105\r\nEndHTML:0000000150\r\n"
 check("CF_HTML header skipped", r9 is not None and lo_text(r9).strip() == "cf" and b"Version" not in r9,
       repr(r9))
 
+# Colours: style, <font color>, rgb(), names; black is "automatic".
+rc, _ = to_rtf('<p>a <span style="color:#c00">red</span> <font color="blue">blue '
+               '<b style="color: rgb(0, 128, 0)">green</b></font> <span style="color:black">blk</span> '
+               '<span style="color:RED">R</span> <span style="color:rgba(0,0,0,0)">clear</span></p>')
+check("colour table", rc is not None and b"{\\colortbl;\\red204\\green0\\blue0;\\red0\\green0\\blue255;"
+      b"\\red0\\green128\\blue0;\\red255\\green0\\blue0;}" in rc, repr(rc))
+check("colour switches", rc is not None and b"\\cf1 red" in rc and b"\\cf0 blk" in rc and b"\\cf4 R" in rc,
+      repr(rc))
+lc = Struct()
+lc.feed(lo_html(rc or b""))
+check("LibreOffice: colours", "c00000" in (lc.fmt("red")[1] or "").lower() + str(lc.fmt("red")).lower()
+      or "#cc0000" in lo_html(rc or b"").lower(), lo_html(rc or b"")[-800:])
+many = "".join('<span style="color:#%06x">c%d</span> ' % (i * 0x050403 + 1, i) for i in range(50))
+rm, err = to_rtf("<p>" + many + "</p>")
+check("more than 32 colours", rm is not None and rm.count(b";\\red") == 32, err)
+
 # --- RTF -> HTML -------------------------------------------------------------
 
 word6 = (r"{\rtf1\ansi \deff4\deflang1033{\fonttbl{\f4\froman\fcharset0\fprq2 Times New Roman;}"
@@ -244,6 +260,19 @@ check("sub/sup", "sub" in p.fmt("2")[0])
 check("fields show their result", "link text" in t and "HYPERLINK" not in t)
 check("pictures, objects and \\bin skipped", "0102" not in t and "}}}" not in t and "end" in t, repr(t))
 check("paragraph count", p.paras == 8, p.paras)
+
+# Colours from RTF.
+ch, err = to_html(r"{\rtf1{\colortbl;\red0\green0\blue0;\red255\green0\blue0;\red0\green0\blue128;}"
+                  r"\pard plain {\cf2 red}{\cf3\b navy} {\cf1 black}{\cf9 bad}\cf2 x\plain qq\par}")
+pc = parse(ch or b"<p></p>")
+check("rtf colours", "color:#ff0000" in pc.fmt("red")[1] and "color:#000080" in pc.fmt("navy")[1] and
+      "b" in pc.fmt("navy")[0], ch)
+check("rtf colour edge cases", "color" not in (pc.fmt("bad")[1] or "") and pc.fmt("qq")[1] is not None and "color" not in pc.fmt("qq")[1]
+      and "color:#000000" in pc.fmt("black")[1], ch)
+cb, _ = to_html(rc or b"")
+pcb = parse(cb or b"<p></p>")
+check("colour round trip", "color:#cc0000" in pcb.fmt("red")[1] and "color:#008000" in pcb.fmt("green")[1] and
+      "color" not in (pcb.fmt("blk")[1] or "x") , cb)
 
 # Our own RTF back to HTML keeps the formatting.
 back, err = to_html(rtf)
