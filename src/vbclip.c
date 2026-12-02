@@ -30,7 +30,7 @@
 #define stderr stdout
 #endif
 
-#define VBCLIP_VERSION "0.4"
+#define VBCLIP_VERSION "0.5"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1
@@ -193,7 +193,12 @@ static int do_paste(void)
 	for (tries = 0; tries < 3; tries++) {
 		buf = dos_alloc(cb);
 		if (!buf) {
-			fputs("VBCLIP: not enough memory for the clipboard text\n", stderr);
+			/* The host only hands over the whole clipboard at once, and it
+			 * arrives as UTF-16, so it needs twice its length in characters. */
+			fprintf(stderr,
+			        "VBCLIP: host clipboard text is too big for DOS memory\n"
+			        "        (about %lu characters; this session can paste up to about %lu)\n",
+			        (unsigned long)(cb / 2), (unsigned long)(dos_maxfree() / 2));
 			shcl_close(&s);
 			return EXIT_ERROR;
 		}
