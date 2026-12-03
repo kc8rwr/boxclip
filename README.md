@@ -1,9 +1,15 @@
 # BOXCLIP: VirtualBox shared clipboard for DOS and Windows 3.1 guests
 
-**Copy and paste text, formatted text and pictures between a DOS or
-Windows 3.1 virtual machine and the VirtualBox host**, in both directions.  VirtualBox has no Guest Additions
-for DOS or Windows 3.x; BOXCLIP fills the clipboard part of that gap.  No
-Guest Additions or network needed.
+**Copy and paste text, formatted text, pictures and files between a DOS
+or Windows 3.1 virtual machine and the VirtualBox host**, in both
+directions.  VirtualBox has no Guest Additions for DOS or Windows 3.x;
+BOXCLIP fills the clipboard part of that gap.  No Guest Additions or
+network needed.
+
+**Download:** [install.exe](https://github.com/kc8rwr/boxclip/releases/latest/download/install.exe)
+from the [latest release](https://github.com/kc8rwr/boxclip/releases/latest)
+is all you need -- copy it into the VM and run it from DOS (see
+*Installing*).  No need to build anything.
 
 * **BOXCLIP.EXE** for MS-DOS: `dir | BOXCLIP` copies to the host clipboard,
   `BOXCLIP /P > FILE.TXT` pastes from it, `BOXCLIP /F` copies files both ways
@@ -28,9 +34,11 @@ DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
 
 ## Installing
 
-`INSTALL.EXE` carries all the programs and docs, so it is the only file
-you need to get into the VM (on a floppy image, an ISO, or however you
-move files).  Run it from plain DOS -- not from Windows:
+Download `install.exe` from the
+[latest release](https://github.com/kc8rwr/boxclip/releases/latest).  It
+carries all the programs and docs, so it is the only file you need to get
+into the VM (on a floppy image, an ISO, or however you move files).  Run
+it from plain DOS -- not from Windows:
 
 ```
 A:\>INSTALL
@@ -51,8 +59,8 @@ the first time a file is changed the original is kept as `AUTOEXEC.BXK` /
 /D:C:\TOOLS\BOXCLIP` picks the folder, and `INSTALL /U` -- run from the
 install folder -- takes it all out again.  Restart afterwards.
 
-The release zip also has the programs as separate files.  Installing by
-hand is just as easy: copy the `.EXE` files somewhere, add
+The release also has the programs as separate files.  Installing by hand
+is just as easy: copy the `.EXE` files somewhere, add
 `BOXPASTE` to `AUTOEXEC.BAT` and `BOXCLIPW.EXE` to `load=` in `WIN.INI` if you
 want them.
 
