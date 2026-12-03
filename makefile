@@ -4,6 +4,7 @@
 #
 # Build with:  wmake          (all programs, and INSTALL.EXE carrying them)
 #              wmake boxclip.exe / boxclipw.exe / boxpaste.exe
+#              wmake floppy   (boxclip.img, a 1.44 MB floppy image; needs mtools)
 # Built with Open Watcom 2.0, hosted on Linux; DOS/Windows hosts should work.
 
 CC = wcc
@@ -96,6 +97,19 @@ boxclipw.exe: $(WINOBJS) boxclipw.res
 .c.wob: .AUTODEPEND
 	$(CC) $(WINFLAGS) -fo=$@ $<
 
+# A 1.44 MB floppy image with the installer and the docs, ready to attach to
+# a VM (the way VBADOS makes VBADOS.FLP).  -t gives the text files DOS line
+# endings.
+floppy: boxclip.img .SYMBOLIC
+
+boxclip.img: install.exe doc/BOXCLIP.TXT doc/FILE_ID.DIZ COPYING
+	rm -f $@
+	mformat -C -f 1440 -v BOXCLIP -i $@ ::
+	mcopy -i $@ install.exe ::INSTALL.EXE
+	mcopy -i $@ -t doc/BOXCLIP.TXT ::BOXCLIP.TXT
+	mcopy -i $@ -t doc/FILE_ID.DIZ ::FILE_ID.DIZ
+	mcopy -i $@ -t COPYING ::COPYING.TXT
+
 clean: .SYMBOLIC
 	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe &
-		install.exe inststub.exe mkinst.exe *.err *.map
+		install.exe inststub.exe mkinst.exe boxclip.img *.err *.map

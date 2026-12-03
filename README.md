@@ -9,7 +9,9 @@ network needed.
 **Download:** [install.exe](https://github.com/kc8rwr/boxclip/releases/latest/download/install.exe)
 from the [latest release](https://github.com/kc8rwr/boxclip/releases/latest)
 is all you need -- copy it into the VM and run it from DOS (see
-*Installing*).  No need to build anything.
+*Installing*).  Or attach the
+[boxclip.img](https://github.com/kc8rwr/boxclip/releases/latest/download/boxclip.img)
+floppy image to the VM and run `A:\INSTALL`.  No need to build anything.
 
 * **BOXCLIP.EXE** for MS-DOS: `dir | BOXCLIP` copies to the host clipboard,
   `BOXCLIP /P > FILE.TXT` pastes from it, `BOXCLIP /F` copies files both ways
@@ -38,7 +40,10 @@ only), but those are untested so far
 Download `install.exe` from the
 [latest release](https://github.com/kc8rwr/boxclip/releases/latest).  It
 carries all the programs and docs, so it is the only file you need to get
-into the VM (on a floppy image, an ISO, or however you move files).  Run
+into the VM.  The easiest way in is the release's `boxclip.img`, a 1.44 MB
+floppy image holding the installer and the docs: in the VM window choose
+Devices > Floppy Drives > Choose a disk file (the VM needs a floppy
+controller, which VirtualBox's DOS and Windows 3.1 templates have).  Run
 it from plain DOS -- not from Windows:
 
 ```
@@ -413,6 +418,7 @@ wmake                 # all programs, and INSTALL.EXE carrying them
 wmake boxclip.exe     # just the DOS tool
 wmake boxpaste.exe    # just the DOS paste TSR
 wmake boxclipw.exe    # just the Windows agent
+wmake floppy          # boxclip.img, a floppy image with the installer (needs mtools)
 ```
 
 `install.exe` is the installer program (`inststub.exe`) with the programs

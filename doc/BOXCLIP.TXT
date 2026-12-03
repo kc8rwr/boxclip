@@ -14,7 +14,9 @@ Guest Additions for DOS or Windows 3.x; BOXCLIP does the clipboard part.
 INSTALLING
 
 INSTALL.EXE carries all the other files: it is the only one you need to
-get into the VM.  Run it from plain DOS (not from Windows).  It asks for a folder
+get into the VM.  The release also has BOXCLIP.IMG, a floppy image with
+the installer: attach it with Devices > Floppy Drives in the VM window and
+run A:\INSTALL.  Run it from plain DOS (not from Windows).  It asks for a folder
 (default C:\BOXCLIP), copies the files there, and then asks whether to add
 the folder to the PATH in AUTOEXEC.BAT, load BOXPASTE from AUTOEXEC.BAT,
 and start BOXCLIPW with Windows (load= in WIN.INI).  Originals are kept as
