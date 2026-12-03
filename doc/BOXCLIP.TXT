@@ -77,6 +77,10 @@ writing, each paste through gvfs stalls about 30 seconds (a VirtualBox
 bug, github.com/VirtualBox/virtualbox issue 1026; check there whether it
 has been fixed); Dolphin has no stall.
 
+VirtualBox supports clipboard file transfers on Windows and Linux hosts
+only, not macOS.  The two limits above are in its Linux code; on a Windows
+host several items at once should work (untested so far).
+
 Needs VirtualBox 7.1 or later with clipboard file transfers turned on
 (off by default).  With the VM powered off:
 

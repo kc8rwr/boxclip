@@ -29,7 +29,8 @@ Tested with MS-DOS 6 and Windows for Workgroups 3.11 (386 enhanced mode)
 on a VirtualBox 7.2.18 Linux host: text with Notepad, pictures with
 Paintbrush, Write and Internet Explorer to and from GIMP and Firefox,
 BOXPASTE with EDIT.  It should also work with FreeDOS, PC DOS,
-DR-DOS, Windows 3.1 and Windows/macOS hosts, but those are untested so far
+DR-DOS, Windows 3.1 and Windows/macOS hosts (file transfers: Windows hosts
+only), but those are untested so far
 -- reports welcome.
 
 ## Installing
@@ -125,6 +126,12 @@ press a key in DOS.  On a Linux host VirtualBox hands them to the file
 manager as links to a small web server of its own, so the file manager
 must be able to fetch http:// links: Dolphin does (through KIO); Thunar,
 Nautilus, Nemo and Caja do through gvfs with HTTP support.
+
+**Which hosts:** VirtualBox supports clipboard file transfers on Windows
+and Linux hosts only -- not on macOS hosts, where text, formatted text and
+pictures still work.  The limits below are in VirtualBox's Linux (X11)
+code; on a Windows host, copying several items at once should work and
+pastes go straight to Explorer, but that is untested so far.
 
 **Linux host limitations (VirtualBox's, not BOXCLIP's), as of VirtualBox
 7.2.18 at the time of writing (December 2026); check whether a newer
