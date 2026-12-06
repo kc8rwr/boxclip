@@ -10,14 +10,16 @@
 CC = wcc
 LD = wlink
 
-# Both targets: 16-bit, small model, 386 instructions (VirtualBox needs a
-# 386+ guest anyway, and the VMMDev request port takes a 32-bit OUT).
+# Both targets: 16-bit, 386 instructions (VirtualBox needs a 386+ guest
+# anyway, and the VMMDev request port takes a 32-bit OUT).  The DOS
+# programs use the small model; BOXCLIPW the medium one (its code is over
+# 64 KB, its data isn't).
 # Header paths are named explicitly: owsetenv.sh points INCLUDE at the
 # Linux headers (lh), which breaks these builds.
-COMMON  = -ms -3 -os -s -zq -wx -we -i=src
+COMMON  = -3 -os -s -zq -wx -we -i=src
 
 # BOXCLIP.EXE: DOS command-line tool.
-DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
+DOSFLAGS = -bt=dos -fpi87 -ms $(COMMON) -i=$(%WATCOM)/h
 
 # BOXPASTE.EXE's resident part: its own segments, no runtime calls, ss != ds.
 # Resident-part flags (own RES_ segments, ss != ds, no stack checks) as in
@@ -25,7 +27,7 @@ DOSFLAGS = -bt=dos -fpi87 $(COMMON) -i=$(%WATCOM)/h
 TSRFLAGS = $(DOSFLAGS) -zu -s -g=RES_GROUP -nd=RES -nt=RES_TEXT -nc=RES_CODE
 
 # BOXCLIPW.EXE: Windows 3.x clipboard agent.
-WINFLAGS = -bt=windows -zW -dBOXCLIP_WIN $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
+WINFLAGS = -bt=windows -zW -dBOXCLIP_WIN -mm $(COMMON) -i=$(%WATCOM)/h -i=$(%WATCOM)/h/win
 
 DOSOBJS = translit.obj boxclip.obj vbfiles.obj shcltx.obj shcl.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj xms.obj winclip.obj cptab.obj
 PASTEOBJS = tsrstub.obj pastetsr.obj translit.tob boxpaste.obj vbox.obj plat_dos.obj xlat.obj dosmem.obj cptab.obj
@@ -91,7 +93,7 @@ pastetsr.obj: src/pastetsr.c src/pastetsr.h src/vbox.h src/vmmdev.h src/translit
 translit.tob: src/translit.c src/translit.h
 	$(CC) $(TSRFLAGS) -dIN_TSR -fo=$@ src/translit.c
 
-boxclipw.res: src/boxclipw.rc src/boxclipw.h src/boxclipw.ico
+boxclipw.res: src/boxclipw.rc src/boxclipw.h src/boxclipw.ico src/boxhelp.txt
 	wrc -q -r -bt=windows -i=src -i=$(%WATCOM)/h/win -fo=$@ src/boxclipw.rc
 
 boxclipw.exe: $(WINOBJS) boxclipw.res

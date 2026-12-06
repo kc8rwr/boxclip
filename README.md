@@ -311,7 +311,9 @@ for its menu:
   `WIN.INI`.  It is created again if it goes missing; **New Folder...**
   makes a new one.
 * **Connection status:** whether BOXCLIPW is connected to the host.
-* **Close:** unload BOXCLIPW.
+* **Help...:** a help window with topics for Windows and DOS -- text,
+  formatted text, pictures, files and BOXPASTE.
+* **Unload BoxClip:** unload BOXCLIPW.
 
 File transfers need clipboard file transfers turned on, and have the same
 VirtualBox limits as `BOXCLIP /F` (see *Files from the host*).  Windows 3.x

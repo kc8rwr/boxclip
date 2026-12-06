@@ -168,7 +168,9 @@ at the bottom of the screen as an icon labelled BoxClip; click it for:
                            within a session they start in the last
                            folder used.  New Folder... makes one.
   Connection status
-  Close                    unload BOXCLIPW
+  Help...                  topics for Windows and DOS: text, formatted
+                           text, pictures, files, BOXPASTE
+  Unload BoxClip           unload BOXCLIPW
 
 Menu choices work at once and are saved in WIN.INI.  BOXCLIPW /U also
 unloads it, BOXCLIPW /S shows its connection status.  WIN.INI settings:

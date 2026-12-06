@@ -101,6 +101,7 @@ static BOOL      g_own_real;            /* we own the clipboard with real data
 #define IDM_SENDFILES   0x0180
 #define IDM_RECVFILES   0x0190
 #define IDM_FILEDIR     0x01A0
+#define IDM_HELP        0x01B0
 
 /* File transfers (vbfiles.c). */
 static const uint16_t *g_cp_oem;        /* DOS code page, for file names */
@@ -870,7 +871,12 @@ static void build_menu(void)
 	DeleteMenu(m, SC_SIZE, MF_BYCOMMAND);
 	DeleteMenu(m, SC_MINIMIZE, MF_BYCOMMAND);
 	DeleteMenu(m, SC_MAXIMIZE, MF_BYCOMMAND);
-	AppendMenu(m, MF_SEPARATOR, 0, NULL);
+	DeleteMenu(m, SC_MOVE, MF_BYCOMMAND);   /* the icon can still be dragged */
+	DeleteMenu(m, SC_TASKLIST, MF_BYCOMMAND);
+	DeleteMenu(m, SC_CLOSE, MF_BYCOMMAND);  /* back at the bottom, renamed */
+	while (GetMenuItemCount(m) > 0 && GetMenuItemID(m, 0) == 0) {
+		DeleteMenu(m, 0, MF_BYPOSITION);    /* separators left at the top */
+	}
 	AppendMenu(m, MF_STRING | MF_GRAYED, 0, "Host characters not in the code page:");
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_CONVERT, "   &Convert to look-alikes");
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_STRIP, "   &Strip them");
@@ -885,6 +891,9 @@ static void build_menu(void)
 	AppendMenu(m, MF_STRING, IDM_FILEDIR, "Files f&older...");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_STATUS, "Connection st&atus...");
+	AppendMenu(m, MF_STRING, IDM_HELP, "H&elp...");
+	AppendMenu(m, MF_SEPARATOR, 0, NULL);
+	AppendMenu(m, MF_STRING, SC_CLOSE, "&Unload BoxClip");
 	update_menu();
 }
 
@@ -1670,6 +1679,155 @@ static void choose_dir(void)
 	}
 }
 
+/* ----------------------------------------------------------------- help */
+
+/* The help text is the BOXHELP resource (boxhelp.txt): "#Topic" and
+ * "##Subtopic" lines start sections; "@V" is the version. */
+#define MAX_TOPICS 16
+static struct {
+	char title[32];
+	int level;
+	const char __far *start, __far *end;
+} g_topics[MAX_TOPICS];
+static int g_ntopics;
+static HGLOBAL g_help_res;
+
+static BOOL load_help(void)
+{
+	HRSRC r = FindResource(g_inst, "BOXHELP", "TEXT");
+	const char __far *p, __far *e;
+	DWORD size;
+
+	g_ntopics = 0;
+	if (!r || (g_help_res = LoadResource(g_inst, r)) == 0) {
+		return FALSE;
+	}
+	size = SizeofResource(g_inst, r);
+	p = (const char __far *)LockResource(g_help_res);
+	if (!p) {
+		FreeResource(g_help_res);
+		return FALSE;
+	}
+	e = p + (size_t)size;
+	while (p < e) {
+		const char __far *nl = p, __far *line = p;
+
+		while (nl < e && *nl != '\n') {
+			nl++;
+		}
+		if (*p == '#' && g_ntopics < MAX_TOPICS) {
+			int lv = 0, k = 0;
+
+			while (p < nl && *p == '#') {
+				p++;
+				lv++;
+			}
+			while (p < nl && *p != '\r' && k < (int)sizeof(g_topics[0].title) - 1) {
+				g_topics[g_ntopics].title[k++] = *p++;
+			}
+			g_topics[g_ntopics].title[k] = '\0';
+			g_topics[g_ntopics].level = lv;
+			g_topics[g_ntopics].start = nl < e ? nl + 1 : nl;
+			if (g_ntopics) {
+				g_topics[g_ntopics - 1].end = line;
+			}
+			g_ntopics++;
+		}
+		p = nl < e ? nl + 1 : nl;
+	}
+	if (g_ntopics) {
+		g_topics[g_ntopics - 1].end = e;
+	}
+	return g_ntopics > 0;
+}
+
+static void show_topic(HWND dlg, int i)
+{
+	const char __far *p = g_topics[i].start, __far *e = g_topics[i].end;
+	HGLOBAL h;
+	char __far *out;
+	size_t n = 0;
+
+	h = GlobalAlloc(GMEM_MOVEABLE, (DWORD)(e - p) * 2 + 16);
+	if (!h) {
+		return;
+	}
+	out = (char __far *)GlobalLock(h);
+	while (e > p && (e[-1] == '\n' || e[-1] == '\r')) {
+		e--;                            /* blank lines before the next topic */
+	}
+	for (; p < e; p++) {
+		if (*p == '\r') {
+			continue;
+		}
+		if (*p == '\n') {
+			out[n++] = '\r';
+			out[n++] = '\n';
+		} else if (*p == '@' && p + 1 < e && p[1] == 'V') {
+			const char *v = APP_VERSION;
+
+			while (*v) {
+				out[n++] = *v++;
+			}
+			p++;
+		} else {
+			out[n++] = *p;
+		}
+	}
+	out[n] = '\0';
+	SetDlgItemText(dlg, IDC_HELPTEXT, out);
+	GlobalUnlock(h);
+	GlobalFree(h);
+}
+
+BOOL FAR PASCAL __export HelpDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+	int i;
+
+	switch (msg) {
+	case WM_INITDIALOG:
+		for (i = 0; i < g_ntopics; i++) {
+			char line[40];
+
+			sprintf(line, "%s%s", g_topics[i].level > 1 ? "     " : "", g_topics[i].title);
+			SendDlgItemMessage(dlg, IDC_TOPICS, LB_ADDSTRING, 0, (LPARAM)(LPSTR)line);
+		}
+		SendDlgItemMessage(dlg, IDC_TOPICS, LB_SETCURSEL, 0, 0);
+		show_topic(dlg, 0);
+		return TRUE;
+	case WM_COMMAND:
+		if (wp == IDC_TOPICS && HIWORD(lp) == LBN_SELCHANGE) {
+			i = (int)SendDlgItemMessage(dlg, IDC_TOPICS, LB_GETCURSEL, 0, 0);
+			if (i >= 0 && i < g_ntopics) {
+				show_topic(dlg, i);
+			}
+			return TRUE;
+		}
+		if (wp == IDOK || wp == IDCANCEL) {
+			EndDialog(dlg, 0);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+static void show_help(void)
+{
+	FARPROC proc;
+
+	if (!load_help()) {
+		MessageBox(g_hwnd, "The help text is missing from BOXCLIPW.EXE.", APP_TITLE,
+		           MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+	proc = MakeProcInstance((FARPROC)HelpDlgProc, g_inst);
+	DialogBox(g_inst, MAKEINTRESOURCE(DLG_HELP), g_hwnd, (DLGPROC)proc);
+	FreeProcInstance(proc);
+	UnlockResource(g_help_res);
+	FreeResource(g_help_res);
+}
+
 /* --------------------------------------------------------------- window */
 
 LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -1732,6 +1890,9 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 			return 0;
 		case IDM_FILEDIR:
 			choose_dir();
+			return 0;
+		case IDM_HELP:
+			show_help();
 			return 0;
 		}
 		break;

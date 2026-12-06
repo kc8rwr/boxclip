@@ -1,0 +1,121 @@
+#About
+BoxClip @V shares the VirtualBox host clipboard with DOS and Windows 3.x guests: text, formatted text, pictures and files.
+
+It talks to VirtualBox directly, the way the official Guest Additions do on newer systems, so no network or extra drivers are needed. Turn the clipboard on in the VM window: Devices > Shared Clipboard > Bidirectional.
+
+The programs:
+- BOXCLIPW.EXE: this agent, for Windows 3.x. It keeps the Windows clipboard in sync with the host by itself.
+- BOXCLIP.EXE: the DOS command-line tool.
+- BOXPASTE.EXE: a DOS TSR that types the host clipboard into any DOS program at a key press.
+- INSTALL.EXE: sets everything up, and reinstalls, moves or uninstalls it.
+
+Copyright (C) 2026 Leif Burrow. Free software under the GNU General Public License, version 2 or later; see COPYING.TXT.
+
+https://github.com/kc8rwr/boxclip
+
+#Windows
+BOXCLIPW runs as the BoxClip icon at the bottom of the screen. It starts with Windows from the load= line in WIN.INI (INSTALL sets that up), or from the StartUp group.
+
+Click the icon for its menu: settings, file transfers, connection status, this help, and Unload BoxClip. Settings take effect at once and are saved in WIN.INI.
+
+The icon's label shows its state:
+- BoxClip: normal.
+- BoxClip (files): Windows files are on offer to the host, until something else is copied.
+- BoxClip (text): Plain text only is on.
+
+To unload it, choose Unload BoxClip, or run BOXCLIPW /U from File > Run. BOXCLIPW /S shows the connection status.
+
+##Text
+Copy text in any Windows program and paste it on the host; copy on the host and paste in any Windows program. Nothing is fetched from the host until a program actually pastes.
+
+Characters Windows can't show (curly quotes in some fonts, accented letters outside the code page, emoji) are handled by the menu's "Host characters not in the code page" choices:
+- Convert to look-alikes (the default): curly quotes become straight ones, an em dash becomes --, emoji become emoticons such as :) and ;).
+- Strip them: they are left out.
+- Paste raw UTF-8: the bytes as they are.
+
+Limit to basic font characters (on by default) keeps plain text to the characters Windows 3.1's own fonts, such as Notepad's, can show. Turn it off if your programs use TrueType fonts that have the real characters.
+
+Plain text only: anything with text in it passes as just its plain text, both ways; formatting and pictures mixed in are dropped. A picture copied on its own still passes.
+
+Make clipboard plain text strips what is on the clipboard right now down to its text, once: click it, then paste. It is the nearest Windows 3.1 gets to "Paste as text".
+
+##Rich text
+Formatted text works both ways with Windows word processors that use Rich Text Format on the clipboard, such as WordPerfect for Windows, Word for Windows and Ami Pro.
+
+When the host offers HTML (Firefox, LibreOffice, Thunderbird and most Linux programs do), BoxClip converts it to RTF; RTF copied in Windows reaches the host as HTML.
+
+What carries over: bold, italic, underline, strike-through, superscript and subscript, small caps and all caps, fonts and sizes, text and background colour, links, headings, paragraph indents, spacing and alignment, lists, and tables.
+
+Pictures inside formatted text copied in Windows go to the host as images in the HTML. Going the other way, a mix of text and pictures from a web page pastes as the text only, because the host's HTML holds only the pictures' web addresses: copy the picture on its own.
+
+##Images
+Pictures work both ways. Copy a screenshot on the host and paste it into Paintbrush or Write; copy from Paintbrush and paste into GIMP or LibreOffice on the host.
+
+- Host pictures are converted to bitmaps Windows 3.1 understands; transparency is blended over white.
+- A picture a Windows program copies only as a drawing (a metafile) is drawn into a bitmap for the host.
+- VirtualBox offers guest pictures to the host as BMP only. GIMP and LibreOffice take that; web browsers don't, so paste into an image program first.
+- Very large pictures can be too much for Windows 3.1 programs: Paintbrush clips a paste to its canvas, and Write refuses very big pictures.
+
+##Files
+File transfers need VirtualBox 7.1 or later, a Windows or Linux host, and clipboard file transfers turned on: with the VM off, run
+VBoxManage modifyvm "VM name" --clipboard-file-transfers enabled
+then choose Devices > Shared Clipboard > File Transfers in the VM window.
+
+To send files to the host:
+1. Drag files or folders from File Manager and drop them on the BoxClip icon, or choose Copy files to host... from its menu.
+2. The icon reads BoxClip (files).
+3. Paste in the host's file manager.
+
+To get files from the host:
+1. Copy files or a folder in the host's file manager.
+2. Choose Paste host files here... from the BoxClip menu.
+3. Check the list (names, sizes, and the DOS names long names will get), pick the folder to save into (New Folder... makes one), and choose OK.
+If the host copied a single folder, untick Keep parent folder to save just what is inside it.
+
+Files folder... sets the folder both file dialogs start in (C:\CLIPBRD unless you chose another). Within a session they start in the last folder used.
+
+Linux hosts, at the time of writing (VirtualBox 7.2.18): only one item comes from the host per copy, so put several files in a folder and copy the folder. Pasting into Thunar, Nautilus, Nemo or Caja stalls for about 30 seconds per paste; Dolphin doesn't.
+
+#DOS
+In plain DOS, BOXCLIP.EXE copies and pastes text and transfers files from the command line, and BOXPASTE types the host clipboard into any program at a key press. DOS has no formatted text or pictures; pasting gives the plain text.
+
+In a DOS box under Windows, BOXCLIP still works; when BOXCLIPW holds the host connection, BOXCLIP uses the Windows clipboard, which BOXCLIPW keeps in sync. To paste into a DOS box window, use the window's Edit > Paste.
+
+##Text
+To copy to the host:
+  dir | BOXCLIP
+  BOXCLIP < FILE.TXT
+The host fetches the text when something there pastes, so BOXCLIP waits: paste on the host first, then press a key in DOS.
+
+To paste from the host:
+  BOXCLIP /P          shows the host clipboard
+  BOXCLIP /P > FILE   saves it to a file
+Redirect long pastes to a file: DOS draws text on screen slowly.
+
+Characters the code page lacks: /X:CONVERT (look-alikes, the default), /X:STRIP or /X:RAW (UTF-8). SET BOXCLIP=/X:STRIP sets your default. /C:nnn uses another code page, /Q stops status messages, and BOXCLIP /? lists everything.
+
+Large pastes in plain DOS go through extended memory (XMS), so they can be much bigger than 64 KB.
+
+##Paste key (BOXPASTE)
+BOXPASTE is a small TSR: load it (INSTALL can put it in AUTOEXEC.BAT), then press Ctrl+Alt+V in any DOS program and the host clipboard is typed in as if from the keyboard. Press the hotkey again to stop a long paste.
+
+  BOXPASTE /K:ALT+F12   another hotkey
+  BOXPASTE /B:16        a bigger paste buffer, in KB
+  BOXPASTE /R:4         type more slowly, for programs that drop keys
+  BOXPASTE /X:STRIP     what to do with characters the code page lacks
+  BOXPASTE /U           unload
+
+When nothing can be typed, it beeps and shows why at the top right of the screen. If the hotkey does nothing at all, the host or a remote-desktop client may be taking it: pick another with /K.
+
+BOXPASTE is idle while Windows runs and works again after you exit to DOS.
+
+##Files
+The same VirtualBox setup as in Windows is needed (see Windows > Files).
+
+To get files from the host: copy them in the host's file manager, then in DOS go to the folder to save into and run
+  BOXCLIP /F
+Folders come along, with the host's dates; long names get DOS 8.3 names. BOXCLIP /F /L only lists them, and /O replaces files that already exist.
+
+To send files to the host:
+  BOXCLIP /F FILE1 FILE2 *.TXT DIR
+then paste in the host's file manager, and press a key in DOS when done.
