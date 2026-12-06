@@ -3,11 +3,14 @@
  * Copyright (C) 2026 Leif Burrow
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- *   INSTALL            asks where to install and what to set up
- *   INSTALL /Y         everything, with the defaults, no questions
+ *   INSTALL            full-screen setup: install, reinstall, move, uninstall
+ *   INSTALL /Y         install (or reinstall where found) with the defaults,
+ *                      no questions, plain text output
+ *   INSTALL /Y /U      uninstall without questions
+ *   INSTALL /R         with /Y: reset BOXCLIP's settings to the defaults
  *   INSTALL /D:C:\DIR  install into C:\DIR
  *   INSTALL /F:C:\DIR  BOXCLIPW's files folder (default C:\CLIPBRD)
- *   INSTALL /U         uninstall (run the INSTALL.EXE in the install folder)
+ *   INSTALL /U         go straight to uninstalling
  *
  * The release INSTALL.EXE carries the files it installs, appended after the
  * program by tools/mkinst.py (DOS loads only the program part of an EXE):
@@ -20,11 +23,17 @@
  * own folder instead.  The INSTALL.EXE it leaves in the install folder is
  * the program part only -- enough to uninstall.
  *
- * Copies the programs and docs, then (each one asked first):
+ * It finds an existing installation (from WIN.INI's load= line, the
+ * BOXPASTE line or PATH in AUTOEXEC.BAT, the PATH, or \BOXCLIP) and offers
+ * to reinstall over it, move it, or uninstall it.  Installing copies the
+ * programs and docs, then, as chosen:
  *   - adds the folder to the PATH in AUTOEXEC.BAT,
  *   - loads BOXPASTE from AUTOEXEC.BAT,
  *   - starts BOXCLIPW with Windows (load= in WIN.INI),
- *   - sets and creates BOXCLIPW's files folder (FileDir= in WIN.INI).
+ *   - sets and creates BOXCLIPW's files folder (FileDir= in WIN.INI),
+ *   - keeps BOXCLIP's settings ([BOXCLIP] in WIN.INI, BOXPASTE's switches)
+ *     or resets them to the defaults.
+ * Unticking a choice on a reinstall takes that line out again.
  * Edited files are backed up first (AUTOEXEC.BXK, WIN.BXK) unless a backup
  * already exists, lines are never added twice, and an older install's
  * lines are updated rather than duplicated.  New AUTOEXEC.BAT lines go
@@ -33,6 +42,7 @@
 
 #include <conio.h>
 #include <ctype.h>
+#include <stdarg.h>
 #include <direct.h>
 #include <dos.h>
 #include <fcntl.h>
@@ -40,6 +50,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "tui.h"
 
 #define VERSION "1.6"
 
@@ -53,6 +64,7 @@ static const char *const g_files[] = {
 };
 
 static int g_yes;                       /* /Y: take every default */
+static int g_ui;                        /* the full-screen setup is up */
 static char g_dest[MAX_PATH];
 static char g_filedir[MAX_PATH];        /* BOXCLIPW's files folder (/F:) */
 static char g_src[MAX_PATH];
@@ -61,6 +73,23 @@ static char g_self[MAX_PATH];           /* this INSTALL.EXE */
 static void join(char *out, const char *dir, const char *name);
 static int exists(const char *path);
 static int copy_file(const char *from, const char *to);
+
+/* A line of progress: the log window in the full-screen setup, else
+ * standard output. */
+static void say(const char *fmt, ...)
+{
+	char line[300];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsprintf(line, fmt, ap);
+	va_end(ap);
+	if (g_ui) {
+		tui_log(line);
+	} else {
+		puts(line);
+	}
+}
 
 /* Files carried inside INSTALL.EXE. */
 #define PAK_MAGIC   "BOXPAK1"
@@ -178,64 +207,24 @@ static int put_file(const char *name, const char *to, int *missing)
 
 /* ------------------------------------------------------------- helpers */
 
-static int yes_no(const char *question, int def)
-{
-	int c;
-
-	printf("%s [%s] ", question, def ? "Y/n" : "y/N");
-	if (g_yes) {
-		puts(def ? "Y" : "N");
-		return def;
-	}
-	for (;;) {
-		c = toupper(getch());
-		if (c == '\r') {
-			c = def ? 'Y' : 'N';
-		}
-		if (c == 'Y' || c == 'N') {
-			printf("%c\n", c);
-			return c == 'Y';
-		}
-		if (c == 27 || c == 3) {        /* Esc, Ctrl-C */
-			puts("\nCancelled.");
-			exit(1);
-		}
-	}
-}
-
-static void ask_line(const char *question, char *buf, size_t size)
-{
-	char line[MAX_PATH + 2];
-	size_t n;
-
-	printf("%s [%s]: ", question, buf);
-	if (g_yes) {
-		puts("");
-		return;
-	}
-	if (!fgets(line, sizeof(line), stdin)) {
-		return;
-	}
-	n = strlen(line);
-	while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) {
-		line[--n] = '\0';
-	}
-	if (n && n < size) {
-		strcpy(buf, line);
-	}
-}
-
 /* Upper case, forward slashes to backslashes, no trailing backslash
  * (except "C:\"). */
 static void norm_path(char *p)
 {
 	size_t n;
 
-	for (; *p; p++) {
-		*p = (char)(*p == '/' ? '\\' : toupper((unsigned char)*p));
+	char *s;
+
+	for (s = p; *s; s++) {
+		*s = (char)(*s == '/' ? '\\' : toupper((unsigned char)*s));
 	}
-	p -= strlen(p);
+	while (*p == ' ') {
+		memmove(p, p + 1, strlen(p));
+	}
 	n = strlen(p);
+	while (n && p[n - 1] == ' ') {
+		p[--n] = '\0';
+	}
 	while (n > 3 && p[n - 1] == '\\') {
 		p[--n] = '\0';
 	}
@@ -395,7 +384,7 @@ static int text_load(text_t *t, const char *path)
 	n = fread(buf, 1, MAX_FILE, f);
 	fclose(f);
 	if (n == MAX_FILE) {
-		printf("%s is too big to edit safely.\n", path);
+		say("%s is too big to edit safely.", path);
 		free(buf);
 		return -1;
 	}
@@ -493,7 +482,7 @@ static int text_save(text_t *t, const char *path)
 				remove(tmp);
 				return -1;
 			}
-			printf("  (the old one is saved as %s)\n", bak);
+			say("  (the old one is saved as %s)", bak);
 		} else if (remove(path) != 0) {
 			remove(tmp);
 			return -1;
@@ -593,7 +582,7 @@ static int find_entry(const char *val, const char *dir)
 	return -1;
 }
 
-static void autoexec_path(text_t *t, int add)
+static void autoexec_path(text_t *t, const char *dir, int add)
 {
 	char line[600];
 	int i, last = -1;
@@ -606,7 +595,7 @@ static void autoexec_path(text_t *t, int add)
 			continue;
 		}
 		last = i;
-		e = find_entry(t->line[i] + v, g_dest);
+		e = find_entry(t->line[i] + v, dir);
 		if (e >= 0 && !add) {
 			/* Uninstall: cut the entry and one ';' next to it. */
 			char *s = t->line[i], *at = s + v + e;
@@ -637,7 +626,7 @@ static void autoexec_path(text_t *t, int add)
 	if (!add) {
 		return;
 	}
-	if (last >= 0 && strlen(t->line[last]) + strlen(g_dest) + 2 < sizeof(line)) {
+	if (last >= 0 && strlen(t->line[last]) + strlen(dir) + 2 < sizeof(line)) {
 		size_t n;
 
 		strcpy(line, t->line[last]);
@@ -648,16 +637,17 @@ static void autoexec_path(text_t *t, int add)
 		if (n && line[n - 1] != ';' && line[n - 1] != '=') {
 			strcat(line, ";");
 		}
-		strcat(line, g_dest);
+		strcat(line, dir);
 		text_set(t, last, line);
 	} else {
-		sprintf(line, "SET PATH=%%PATH%%;%s", g_dest);
+		sprintf(line, "SET PATH=%%PATH%%;%s", dir);
 		text_insert(t, insert_point(t), line);
 	}
 }
 
-/* Lines that run BOXPASTE: updates (or removes) them; returns how many. */
-static int autoexec_boxpaste(text_t *t, int add)
+/* Lines that run BOXPASTE: updates (or removes) them; returns how many.
+ * reset drops BOXPASTE's switches (its settings). */
+static int autoexec_boxpaste(text_t *t, int add, int reset)
 {
 	char line[300], prog[MAX_PATH];
 	int i, found = 0;
@@ -678,7 +668,8 @@ static int autoexec_boxpaste(text_t *t, int add)
 		}
 		/* Same prefix (LH...) and switches, this copy of BOXPASTE. */
 		if ((size_t)(w - t->line[i]) + strlen(prog) + strlen(w + len) < sizeof(line)) {
-			sprintf(line, "%.*s%s%s", (int)(w - t->line[i]), t->line[i], prog, w + len);
+			sprintf(line, "%.*s%s%s", (int)(w - t->line[i]), t->line[i], prog,
+			        reset ? "" : w + len);
 			if (strcmp(line, t->line[i])) {
 				text_set(t, i, line);
 			}
@@ -842,6 +833,34 @@ static void ini_set(text_t *t, const char *section, const char *key, const char 
 	text_insert(t, t->n, line);
 }
 
+/* Takes [section] and its keys out. */
+static void ini_remove_section(text_t *t, const char *section)
+{
+	size_t sl = strlen(section);
+	int i;
+
+	for (i = 0; i < t->n; i++) {
+		const char *s = t->line[i];
+
+		while (*s == ' ' || *s == '\t') {
+			s++;
+		}
+		if (*s == '[' && ieq(s + 1, section, sl) && s[1 + sl] == ']') {
+			do {
+				text_delete(t, i);
+				s = i < t->n ? t->line[i] : "[";
+				while (*s == ' ' || *s == '\t') {
+					s++;
+				}
+			} while (*s != '[');
+			if (i > 0 && !t->line[i - 1][0] && (i == t->n || !t->line[i][0] || *s == '[')) {
+				text_delete(t, i - 1);  /* the blank line before it */
+			}
+			return;
+		}
+	}
+}
+
 /* Windows folder: the one holding WIN.COM on the PATH, else \WINDOWS on
  * the boot drive. */
 static void find_windows(char *out)
@@ -920,98 +939,309 @@ static int copy_file(const char *from, const char *to)
 	return ok ? 0 : -1;
 }
 
-/* ---------------------------------------------------------- the steps */
+/* ------------------------------------------------- what is installed */
+
+static char g_windir[MAX_PATH];
+static char g_old[MAX_PATH];            /* folder of an existing install */
+static char g_oldver[16];               /* its version, if it says */
+static char g_oldfiles[MAX_PATH];       /* its FileDir= */
+static int g_old_path, g_old_paste, g_old_load;
 
 static text_t t;                        /* big: kept off the stack */
 
-static int edit_autoexec(int path, int boxpaste, int add)
+static int has_boxclip(const char *dir)
 {
-	char file[MAX_PATH];
+	char f[MAX_PATH];
 
-	sprintf(file, "%c:\\AUTOEXEC.BAT", boot_drive());
-	if (text_load(&t, file) != 0) {
-		if (!add || exists(file)) {
-			printf("Couldn't read %s.\n", file);
-			return -1;
-		}
-		memset(&t, 0, sizeof(t));       /* none yet: start one */
+	if (!dir[0]) {
+		return 0;
 	}
-	if (path) {
-		autoexec_path(&t, add);
+	join(f, dir, "BOXCLIP.EXE");
+	if (exists(f)) {
+		return 1;
 	}
-	if (boxpaste) {
-		autoexec_boxpaste(&t, add);
-	}
-	if (t.changed) {
-		if (text_save(&t, file) != 0) {
-			printf("Couldn't write %s.\n", file);
-			text_free(&t);
-			return -1;
-		}
-		printf("  %s updated.\n", file);
-	} else {
-		printf("  %s already had it.\n", file);
-	}
-	text_free(&t);
-	return t.changed;
+	join(f, dir, "BOXCLIPW.EXE");
+	return exists(f);
 }
 
-/* load: 1 add BOXCLIPW to load=, 0 take it out, -1 leave it; filedir: the
- * folder BOXCLIPW's file dialogs start in (0 = leave it). */
-static int edit_winini(const char *windir, int load, const char *filedir)
+/* The folder part of a program path (len bytes), or "" without one. */
+static void dir_of(const char *s, size_t len, char *out)
 {
-	char file[MAX_PATH];
+	size_t i, cut = 0;
 
-	join(file, windir, "WIN.INI");
-	if (text_load(&t, file) != 0) {
-		printf("Couldn't read %s.\n", file);
+	for (i = 0; i < len; i++) {
+		if (s[i] == '\\' || s[i] == '/') {
+			cut = i;
+		}
+	}
+	if (!cut || cut >= MAX_PATH - 1) {
+		out[0] = '\0';
+		return;
+	}
+	if (cut == 2 && s[1] == ':') {
+		cut = 3;                        /* C:\BOXCLIP.EXE -> C:\ */
+	}
+	memcpy(out, s, cut);
+	out[cut] = '\0';
+	norm_path(out);
+}
+
+/* "BOXCLIP 1.5 - DOS <-> ..." inside BOXCLIP.EXE. */
+static void exe_version(const char *dir, char *out)
+{
+	static char buf[4096 + 32];
+	char f[MAX_PATH];
+	FILE *in;
+	size_t n, keep = 0, i;
+
+	out[0] = '\0';
+	join(f, dir, "BOXCLIP.EXE");
+	in = fopen(f, "rb");
+	if (!in) {
+		return;
+	}
+	while ((n = fread(buf + keep, 1, 4096, in)) > 0) {
+		n += keep;
+		for (i = 0; i + 16 < n; i++) {
+			if (!memcmp(buf + i, "BOXCLIP ", 8) && isdigit((unsigned char)buf[i + 8]) &&
+			    buf[i + 9] == '.') {
+				size_t k = 0;
+
+				while (k < sizeof(g_oldver) - 1 && i + 8 + k < n &&
+				       (isdigit((unsigned char)buf[i + 8 + k]) || buf[i + 8 + k] == '.')) {
+					out[k] = buf[i + 8 + k];
+					k++;
+				}
+				out[k] = '\0';
+				fclose(in);
+				return;
+			}
+		}
+		keep = n < 16 ? n : 16;
+		memmove(buf, buf + n - keep, keep);
+	}
+	fclose(in);
+}
+
+/* BOXCLIPW on WIN.INI's load= line: sets g_old_load and its folder. */
+static void winini_find(text_t *t, char *dir)
+{
+	int i, sec = 0;
+
+	for (i = 0; i < t->n; i++) {
+		const char *s = t->line[i];
+
+		while (*s == ' ' || *s == '\t') {
+			s++;
+		}
+		if (*s == '[') {
+			sec = ieq(s, "[windows]", 9);
+		} else if (sec && ieq(s, "load", 4)) {
+			const char *p = s + 4;
+
+			while (*p == ' ' || *p == '\t') {
+				p++;
+			}
+			if (*p != '=') {
+				continue;
+			}
+			for (p++; *p; ) {
+				size_t w;
+
+				while (*p == ' ' || *p == '\t' || *p == ',') {
+					p++;
+				}
+				w = strcspn(p, " \t,");
+				if (!w) {
+					break;
+				}
+				if (names_program(p, w, "BOXCLIPW")) {
+					g_old_load = 1;
+					if (!dir[0]) {
+						dir_of(p, w, dir);
+					}
+				}
+				p += w;
+			}
+		}
+	}
+}
+
+static void autoexec_name(char *out)
+{
+	sprintf(out, "%c:\\AUTOEXEC.BAT", boot_drive());
+}
+
+static void detect(void)
+{
+	char file[MAX_PATH], cand[MAX_PATH], d[MAX_PATH];
+	const char *env;
+	int i;
+
+	cand[0] = '\0';
+	find_windows(g_windir);
+	if (g_windir[0]) {
+		join(file, g_windir, "WIN.INI");
+		if (text_load(&t, file) == 0) {
+			winini_find(&t, cand);
+			ini_get(&t, "BOXCLIP", "FileDir", g_oldfiles, sizeof(g_oldfiles));
+		}
+		text_free(&t);
+		if (!has_boxclip(cand)) {
+			cand[0] = '\0';
+		}
+	}
+
+	autoexec_name(file);
+	if (text_load(&t, file) == 0) {
+		for (i = 0; i < t.n; i++) {         /* the BOXPASTE line */
+			size_t len;
+			const char *w = first_word(t.line[i], &len);
+
+			if (len && names_program(w, len, "BOXPASTE")) {
+				g_old_paste = 1;
+				if (!cand[0]) {
+					dir_of(w, len, d);
+					if (has_boxclip(d)) {
+						strcpy(cand, d);
+					}
+				}
+			}
+		}
+		for (i = 0; i < t.n && !cand[0]; i++) {     /* a PATH entry */
+			int v = path_value(t.line[i]);
+			const char *p;
+
+			if (v < 0) {
+				continue;
+			}
+			for (p = t.line[i] + v; *p; ) {
+				size_t n = strcspn(p, ";");
+
+				if (n && n < MAX_PATH) {
+					memcpy(d, p, n);
+					d[n] = '\0';
+					norm_path(d);
+					if (strcmp(d, "%PATH%") && has_boxclip(d)) {
+						strcpy(cand, d);
+						break;
+					}
+				}
+				p += n;
+				if (*p) {
+					p++;
+				}
+			}
+		}
+	}
+	for (env = getenv("PATH"); env && *env && !cand[0]; ) {     /* the PATH now */
+		size_t n = strcspn(env, ";");
+
+		if (n && n < MAX_PATH) {
+			memcpy(d, env, n);
+			d[n] = '\0';
+			norm_path(d);
+			if (has_boxclip(d)) {
+				strcpy(cand, d);
+			}
+		}
+		env += n;
+		if (*env) {
+			env++;
+		}
+	}
+	if (!cand[0]) {
+		sprintf(d, "%c:\\BOXCLIP", boot_drive());
+		if (has_boxclip(d)) {
+			strcpy(cand, d);
+		}
+	}
+	if (cand[0]) {
+		for (i = 0; i < t.n; i++) {
+			int v = path_value(t.line[i]);
+
+			if (v >= 0 && find_entry(t.line[i] + v, cand) >= 0) {
+				g_old_path = 1;
+			}
+		}
+		strcpy(g_old, cand);
+		exe_version(g_old, g_oldver);
+	}
+	text_free(&t);
+}
+
+/* ---------------------------------------------------------- doing it */
+
+static void progress(int done, int total)
+{
+	if (g_ui) {
+		tui_progress(done, total);
+	}
+}
+
+static int g_opt_path = 1, g_opt_paste = 1, g_opt_load = 1, g_opt_reset;
+static int g_reboot;
+
+#define NFILES  6
+
+static void remove_files(const char *dir)
+{
+	char f[MAX_PATH];
+	int i;
+
+	for (i = 0; g_files[i]; i++) {
+		join(f, dir, g_files[i]);
+		if (exists(f)) {
+			_dos_setfileattr(f, _A_NORMAL);
+			remove(f);
+		}
+	}
+}
+
+/* DOS can't remove the current folder: step out of dir first. */
+static int remove_dir(const char *dir)
+{
+	char cwd[MAX_PATH];
+	size_t n = strlen(dir);
+
+	if (getcwd(cwd, sizeof(cwd)) && !strnicmp(cwd, dir, n) &&
+	    (cwd[n] == '\0' || cwd[n] == '\\')) {
+		chdir("\\");
+	}
+	return rmdir(dir);
+}
+
+static int save_text(const char *file)
+{
+	if (!t.changed) {
+		say("  %s didn't need changes.", file);
+		return 0;
+	}
+	if (text_save(&t, file) != 0) {
+		say("Couldn't write %s.", file);
 		return -1;
 	}
-	if (load >= 0) {
-		winini_load_line(&t, load);
-	}
-	if (filedir) {
-		ini_set(&t, "BOXCLIP", "FileDir", filedir);
-	}
-	if (t.changed) {
-		if (text_save(&t, file) != 0) {
-			printf("Couldn't write %s.\n", file);
-			text_free(&t);
-			return -1;
-		}
-		printf("  %s updated.\n", file);
-	} else {
-		printf("  %s already had it.\n", file);
-	}
-	text_free(&t);
-	return 0;
+	say("  %s updated.", file);
+	return 1;
 }
 
-static int install(void)
+static int do_install(void)
 {
-	char to[MAX_PATH], windir[MAX_PATH];
-	int i, reboot = 0, same;
+	char to[MAX_PATH], file[MAX_PATH];
+	int i, step = 0, steps = NFILES + 3;
+	int same = !strcmp(g_src, g_dest);
+	int moving = g_old[0] && strcmp(g_old, g_dest) != 0;
 
-	if (!g_dest[0]) {
-		sprintf(g_dest, "%c:\\BOXCLIP", boot_drive());
-		while (!g_yes) {
-			ask_line("Install into", g_dest, sizeof(g_dest));
-			norm_path(g_dest);
-			if (is_full_path(g_dest) && !strchr(g_dest, ' ') && strlen(g_dest) < 60) {
-				break;
-			}
-			puts("Please give a full path such as C:\\BOXCLIP (no spaces).");
-		}
-	}
+	g_reboot = 0;
+	progress(0, steps);
 
 	/* 1. Files: from the payload, or copied from this folder. */
-	same = !strcmp(g_src, g_dest);
 	if (!same || g_npak) {
 		if (make_dirs(g_dest) != 0) {
-			printf("Couldn't create %s.\n", g_dest);
+			say("Couldn't create the folder %s.", g_dest);
 			return 1;
 		}
-		printf("%s to %s:", g_npak ? "Installing" : "Copying", g_dest);
+		say("Copying files to %s:", g_dest);
 		for (i = 0; g_files[i]; i++) {
 			int missing;
 
@@ -1021,129 +1251,474 @@ static int install(void)
 			join(to, g_dest, g_files[i]);
 			if (put_file(g_files[i], to, &missing) != 0) {
 				if (missing) {
-					printf("\n%s is missing from %s.\n", g_files[i],
-					       g_npak ? "this INSTALL.EXE" : g_src);
+					say("%s is missing from %s.", g_files[i],
+					    g_npak ? "this INSTALL.EXE" : g_src);
+				} else if (!strcmp(g_files[i], "BOXCLIPW.EXE")) {
+					say("Couldn't write %s.  Is BOXCLIPW running?  Close Windows "
+					    "and run INSTALL from plain DOS.", to);
 				} else {
-					printf("\nCouldn't write %s to %s", g_files[i], g_dest);
-					if (!strcmp(g_files[i], "BOXCLIPW.EXE")) {
-						printf(" (is it running? Close Windows first)");
-					}
-					puts(".");
+					say("Couldn't write %s.", to);
 				}
 				return 1;
 			}
-			printf(" %s", g_files[i]);
+			say("  %s", g_files[i]);
+			progress(++step, steps);
 		}
-		puts("");
 	} else {
-		printf("The files are already in %s.\n", g_dest);
+		say("The files are already in %s.", g_dest);
+		step = NFILES;
+		progress(step, steps);
+	}
+	if (moving) {
+		remove_files(g_old);
+		if (remove_dir(g_old) == 0) {
+			say("Removed the old copy and its folder, %s.", g_old);
+		} else {
+			say("Removed the old copy from %s (the folder holds other files).", g_old);
+		}
 	}
 
 	/* 2. AUTOEXEC.BAT. */
-	puts("");
-	{
-		int path = yes_no("Add it to the PATH in AUTOEXEC.BAT, so BOXCLIP works from any folder?", 1);
-		int boxpaste = yes_no("Load BOXPASTE from AUTOEXEC.BAT (paste with Ctrl+Alt+V in DOS programs)?", 1);
-
-		if (path || boxpaste) {
-			if (edit_autoexec(path, boxpaste, 1) > 0) {
-				reboot = 1;
-			}
+	autoexec_name(file);
+	say("");
+	say("Checking %s:", file);
+	if (text_load(&t, file) != 0) {
+		if (exists(file)) {
+			say("Couldn't read %s; it was left alone.", file);
+			goto winini;
 		}
+		memset(&t, 0, sizeof(t));           /* none yet: start one */
 	}
+	if (moving) {
+		autoexec_path(&t, g_old, 0);
+	}
+	autoexec_path(&t, g_dest, g_opt_path);
+	autoexec_boxpaste(&t, g_opt_paste, g_opt_reset);
+	if (t.changed && !t.n) {
+		t.changed = 0;                      /* nothing to write */
+	}
+	g_reboot = save_text(file) > 0;
+	text_free(&t);
+
+winini:
+	progress(++step, steps);
 
 	/* 3. WIN.INI. */
-	find_windows(windir);
-	puts("");
-	if (!windir[0] && !g_yes) {
-		puts("Windows wasn't found on the PATH or in \\WINDOWS.");
-		ask_line("Windows folder (leave empty to skip)", windir, sizeof(windir));
-		norm_path(windir);
-	}
-	if (windir[0]) {
-		char q[120];
-		char ini[MAX_PATH];
-
-		join(ini, windir, "WIN.INI");
-		if (!exists(ini)) {
-			printf("No WIN.INI in %s; skipping Windows.\n", windir);
+	say("");
+	if (g_windir[0]) {
+		join(file, g_windir, "WIN.INI");
+		say("Checking %s:", file);
+		if (text_load(&t, file) != 0) {
+			say("Couldn't read %s; it was left alone.", file);
 		} else {
-			int load;
-
-			sprintf(q, "Start BOXCLIPW with Windows (load= in %s)?", ini);
-			load = yes_no(q, 1);
-
-			/* Where BOXCLIPW pastes host files and copies files from. */
-			if (!g_filedir[0] && text_load(&t, ini) == 0) {
-				ini_get(&t, "BOXCLIP", "FileDir", g_filedir, sizeof(g_filedir));
-				text_free(&t);
+			winini_load_line(&t, g_opt_load);
+			if (g_opt_reset) {
+				ini_remove_section(&t, "BOXCLIP");
 			}
-			if (!g_filedir[0]) {
-				sprintf(g_filedir, "%c:\\CLIPBRD", boot_drive());
+			if (g_filedir[0]) {
+				ini_set(&t, "BOXCLIP", "FileDir", g_filedir);
 			}
-			puts("");
-			puts("BOXCLIPW pastes host files into, and copies files from, a files folder");
-			puts("by default (you can change it later from its icon's menu).");
-			while (!g_yes) {
-				ask_line("Files folder", g_filedir, sizeof(g_filedir));
-				norm_path(g_filedir);
-				if (is_full_path(g_filedir) && strlen(g_filedir) < 60) {
-					break;
-				}
-				puts("Please give a full path such as C:\\CLIPBRD.");
-			}
-			if (make_dirs(g_filedir) != 0) {
-				printf("Couldn't create %s; BOXCLIPW will try again when it starts.\n", g_filedir);
-			}
-			edit_winini(windir, load ? 1 : -1, g_filedir);
+			save_text(file);
 		}
+		text_free(&t);
 	} else {
-		puts("Skipping Windows.");
+		say("No Windows folder given: Windows left alone.");
 	}
+	progress(++step, steps);
 
-	puts("");
-	printf("BOXCLIP %s is installed in %s.  Read %s\\BOXCLIP.TXT for how to use it.\n",
-	       VERSION, g_dest, g_dest);
-	if (reboot) {
-		puts("Restart the computer for the AUTOEXEC.BAT changes to take effect.");
+	/* 4. The files folder. */
+	if (g_windir[0] && g_filedir[0]) {
+		if (make_dirs(g_filedir) == 0) {
+			say("Files folder: %s", g_filedir);
+		} else {
+			say("Couldn't create the files folder %s; BOXCLIPW will try again "
+			    "when it starts.", g_filedir);
+		}
 	}
-	if (windows_running()) {
-		puts("Restart Windows to start the new BOXCLIPW.");
-	}
+	progress(++step, steps);
 	return 0;
 }
 
-static int uninstall(void)
+static int do_uninstall(int settings)
 {
-	char file[MAX_PATH], windir[MAX_PATH];
-	int i;
+	char file[MAX_PATH];
 
-	printf("This removes BOXCLIP from %s and takes it out of AUTOEXEC.BAT and WIN.INI.\n", g_dest);
-	if (!g_yes && !yes_no("Uninstall?", 0)) {
+	strcpy(g_dest, g_old);
+	progress(0, 3);
+	autoexec_name(file);
+	say("Checking %s:", file);
+	if (text_load(&t, file) == 0) {
+		autoexec_path(&t, g_dest, 0);
+		autoexec_boxpaste(&t, 0, 0);
+		g_reboot = save_text(file) > 0;
+	} else if (exists(file)) {
+		say("Couldn't read %s; it was left alone.", file);
+	}
+	text_free(&t);
+	progress(1, 3);
+
+	if (g_windir[0]) {
+		join(file, g_windir, "WIN.INI");
+		say("Checking %s:", file);
+		if (text_load(&t, file) == 0) {
+			winini_load_line(&t, 0);
+			if (settings) {
+				ini_remove_section(&t, "BOXCLIP");
+			}
+			save_text(file);
+		} else if (exists(file)) {
+			say("Couldn't read %s; it was left alone.", file);
+		}
+		text_free(&t);
+	}
+	progress(2, 3);
+
+	remove_files(g_dest);
+	if (remove_dir(g_dest) == 0) {
+		say("Removed BOXCLIP and its folder, %s.", g_dest);
+	} else {
+		say("Removed BOXCLIP's files from %s (the folder holds other files).", g_dest);
+	}
+	progress(3, 3);
+	return 0;
+}
+
+/* Paths the user typed: full, no spaces, short enough. */
+static int good_path(char *p)
+{
+	norm_path(p);
+	return is_full_path(p) && !strchr(p, ' ') && strlen(p) < 60;
+}
+
+static void default_paths(void)
+{
+	if (!g_filedir[0]) {
+		if (g_oldfiles[0]) {
+			strcpy(g_filedir, g_oldfiles);
+		} else {
+			sprintf(g_filedir, "%c:\\CLIPBRD", boot_drive());
+		}
+	}
+	if (g_old[0]) {
+		g_opt_path = g_old_path;
+		g_opt_paste = g_old_paste;
+		g_opt_load = g_old_load;
+	}
+}
+
+static const char *finish_note(void)
+{
+	static char s[300];
+
+	s[0] = '\0';
+	if (g_reboot) {
+		strcat(s, "Restart the computer for the AUTOEXEC.BAT changes to take effect.  ");
+	}
+	if (windows_running()) {
+		strcat(s, "Restart Windows to start the new BOXCLIPW.");
+	} else if (g_opt_load && g_windir[0] && !g_reboot) {
+		strcat(s, "BOXCLIPW starts the next time Windows does.");
+	}
+	while (*s && s[strlen(s) - 1] == ' ') {
+		s[strlen(s) - 1] = '\0';
+	}
+	return s;
+}
+
+/* -------------------------------------------- plain (/Y) operation */
+
+static int plain_main(int un)
+{
+	if (un) {
+		if (!g_old[0]) {
+			puts("BOXCLIP isn't installed (no BOXCLIP.EXE found).");
+			return 1;
+		}
+		printf("Uninstalling BOXCLIP from %s.\n", g_old);
+		do_uninstall(g_opt_reset);
+		puts("Done.");
+		return 0;
+	}
+	if (!g_dest[0]) {
+		if (g_old[0]) {
+			strcpy(g_dest, g_old);
+		} else {
+			sprintf(g_dest, "%c:\\BOXCLIP", boot_drive());
+		}
+	}
+	default_paths();
+	if (do_install() != 0) {
 		return 1;
 	}
-	edit_autoexec(1, 1, 0);
-	find_windows(windir);
-	if (windir[0]) {
-		join(file, windir, "WIN.INI");
-		if (exists(file)) {
-			edit_winini(windir, 0, 0);
-		}
-	}
-	for (i = 0; g_files[i]; i++) {
-		join(file, g_dest, g_files[i]);
-		if (exists(file)) {
-			_dos_setfileattr(file, _A_NORMAL);
-			remove(file);
-		}
-	}
-	if (rmdir(g_dest) == 0) {
-		printf("%s removed.\n", g_dest);
-	} else {
-		printf("Files removed; %s still holds other files.\n", g_dest);
-	}
-	puts("Restart the computer to finish.");
+	printf("\nBOXCLIP %s is installed in %s.  Read %s\\BOXCLIP.TXT for how to use it.\n",
+	       VERSION, g_dest, g_dest);
+	puts(finish_note());
 	return 0;
+}
+
+/* -------------------------------------------- the full-screen setup */
+
+#define ACT_INSTALL     1
+#define ACT_REINSTALL   2
+#define ACT_MOVE        3
+#define ACT_UNINSTALL   4
+#define ACT_EXIT        5
+
+#define B_OK        1
+#define B_BACK      2
+#define B_CANCEL    3
+
+static const char g_keys[] = "Enter=Continue|Esc=Cancel|Tab=Next|Alt+letter=Choose";
+
+static int ui_welcome(void)
+{
+	static char found[90], items[3][60];
+	static const char *list[3];
+	static int acts[3];
+	static ctl_t c[12];
+	int n = 0, k = 0, sel = 0, r, nc = 0;
+
+	memset(c, 0, sizeof(c));
+	c[nc].type = C_TEXT; c[nc].x = 3; c[nc].y = 2; c[nc].flags = F_UPPER;
+	c[nc++].label = "BOXCLIP shares the VirtualBox host clipboard with DOS and";
+	c[nc].type = C_TEXT; c[nc].x = 3; c[nc].y = 3; c[nc].flags = F_UPPER;
+	c[nc++].label = "Windows 3.x: text, formatted text, pictures and files.";
+	if (g_old[0]) {
+		sprintf(found, "BOXCLIP %s%sis installed in %s.", g_oldver, g_oldver[0] ? " " : "", g_old);
+		sprintf(items[n], "Reinstall %s over it, in the same folder", VERSION);
+		if (g_oldver[0] && strcmp(g_oldver, VERSION)) {
+			sprintf(items[n], "Upgrade it to %s, in the same folder", VERSION);
+		}
+		acts[n++] = ACT_REINSTALL;
+		strcpy(items[n], "Move it: install to a different folder");
+		acts[n++] = ACT_MOVE;
+		strcpy(items[n], "Uninstall BOXCLIP");
+		acts[n++] = ACT_UNINSTALL;
+	} else {
+		strcpy(found, "BOXCLIP isn't installed on this computer yet.");
+		sprintf(items[n], "Install BOXCLIP %s", VERSION);
+		acts[n++] = ACT_INSTALL;
+	}
+	for (k = 0; k < n; k++) {
+		list[k] = items[k];
+	}
+	c[nc].type = C_TEXT; c[nc].x = 3; c[nc].y = 5; c[nc].flags = F_UPPER;
+	c[nc++].label = found;
+	c[nc].type = C_TEXT; c[nc].x = 3; c[nc].y = 7;
+	c[nc++].label = "&What would you like to do?";
+	c[nc].type = C_LIST; c[nc].x = 4; c[nc].y = 9; c[nc].w = 54; c[nc].h = n;
+	c[nc].items = list; c[nc].nitems = n; c[nc].val = &sel; c[nc].flags = F_ACTIVATE;
+	nc++;
+	c[nc].type = C_BUTTON; c[nc].x = 18; c[nc].y = 11 + n; c[nc].label = "&Continue";
+	c[nc].id = B_OK; c[nc++].flags = F_DEFAULT;
+	c[nc].type = C_BUTTON; c[nc].x = 34; c[nc].y = 11 + n; c[nc].label = "E&xit";
+	c[nc].id = B_CANCEL; c[nc++].flags = F_CANCEL;
+
+	tui_status("Enter=Continue|Esc=Exit|" "\x18\x19" "=Choose|Tab=Next");
+	r = tui_dialog("Welcome to BOXCLIP Setup", 62, 13 + n, c, nc, 4, 0);
+	return r == B_OK ? acts[sel] : ACT_EXIT;
+}
+
+static ctl_t g_oc[20];
+static int g_oc_dest, g_oc_files, g_oc_win, g_oc_load;
+static int g_keep;                      /* 0 keep settings, 1 reset */
+
+static int check_options(int id)
+{
+	char ini[MAX_PATH];
+
+	if (id != B_OK) {
+		return -1;
+	}
+	if (!good_path(g_dest)) {
+		tui_msg("Install Folder", "Please give a full path for the install folder, "
+		        "such as C:\\BOXCLIP, with no spaces.", "OK");
+		return g_oc_dest;
+	}
+	if (g_windir[0]) {
+		norm_path(g_windir);
+		join(ini, g_windir, "WIN.INI");
+		if (!exists(ini)) {
+			tui_msg("Windows Folder", "There is no WIN.INI in that folder.  Give the "
+			        "folder Windows is installed in, or leave it empty to leave Windows "
+			        "alone.", "OK");
+			return g_oc_win;
+		}
+		if (!good_path(g_filedir)) {
+			tui_msg("Files Folder", "Please give a full path for the files folder, "
+			        "such as C:\\CLIPBRD, with no spaces.", "OK");
+			return g_oc_files;
+		}
+	}
+	return -1;
+}
+
+static int ui_options(int act)
+{
+	ctl_t *c = g_oc;
+	int n = 0, h, reinstall = g_old[0] != 0;
+	const char *title = act == ACT_REINSTALL ? "Reinstall BOXCLIP" :
+	                    act == ACT_MOVE ? "Move BOXCLIP" : "Install BOXCLIP";
+
+	memset(g_oc, 0, sizeof(g_oc));
+	c[n].type = C_TEXT; c[n].x = 3; c[n].y = 2; c[n++].label = "Install fol&der:";
+	g_oc_dest = n;
+	c[n].type = C_EDIT; c[n].x = 22; c[n].y = 2; c[n].w = 42; c[n].buf = g_dest;
+	c[n].size = 60; c[n].flags = F_UPPER | (act == ACT_REINSTALL ? F_DISABLED : 0);
+	n++;
+	c[n].type = C_TEXT; c[n].x = 3; c[n].y = 4; c[n++].label = "&Windows folder:";
+	g_oc_win = n;
+	c[n].type = C_EDIT; c[n].x = 22; c[n].y = 4; c[n].w = 42; c[n].buf = g_windir;
+	c[n].size = 60; c[n].flags = F_UPPER;
+	n++;
+	c[n].type = C_TEXT; c[n].x = 22; c[n].y = 5; c[n].flags = F_UPPER;
+	c[n++].label = "(leave it empty to leave Windows alone)";
+	c[n].type = C_TEXT; c[n].x = 3; c[n].y = 7; c[n++].label = "&Files folder:";
+	g_oc_files = n;
+	c[n].type = C_EDIT; c[n].x = 22; c[n].y = 7; c[n].w = 42; c[n].buf = g_filedir;
+	c[n].size = 60; c[n].flags = F_UPPER;
+	n++;
+	c[n].type = C_TEXT; c[n].x = 22; c[n].y = 8; c[n].flags = F_UPPER;
+	c[n++].label = "(where BOXCLIPW pastes host files)";
+
+	c[n].type = C_CHECK; c[n].x = 3; c[n].y = 10; c[n].val = &g_opt_path;
+	c[n++].label = "Add the install folder to the &PATH in AUTOEXEC.BAT";
+	c[n].type = C_CHECK; c[n].x = 3; c[n].y = 11; c[n].val = &g_opt_paste;
+	c[n++].label = "Load B&OXPASTE in AUTOEXEC.BAT (Ctrl+Alt+V pastes in DOS)";
+	g_oc_load = n;
+	c[n].type = C_CHECK; c[n].x = 3; c[n].y = 12; c[n].val = &g_opt_load;
+	c[n++].label = "&Start BOXCLIPW with Windows (load= in WIN.INI)";
+	h = 17;
+	if (reinstall) {
+		c[n].type = C_TEXT; c[n].x = 3; c[n].y = 14; c[n++].label = "Settings:";
+		c[n].type = C_RADIO; c[n].x = 14; c[n].y = 14; c[n].val = &g_keep; c[n].id = 0;
+		c[n++].label = "&Keep my BOXCLIP settings";
+		c[n].type = C_RADIO; c[n].x = 14; c[n].y = 15; c[n].val = &g_keep; c[n].id = 1;
+		c[n++].label = "&Reset them to the defaults";
+		h = 20;
+	}
+	c[n].type = C_BUTTON; c[n].x = 14; c[n].y = h - 2;
+	c[n].label = act == ACT_REINSTALL ? "&Reinstall" : act == ACT_MOVE ? "&Move" : "&Install";
+	if (reinstall && act == ACT_REINSTALL) {
+		c[n].label = g_oldver[0] && strcmp(g_oldver, VERSION) ? "&Upgrade" : "Rei&nstall";
+	}
+	c[n].id = B_OK; c[n++].flags = F_DEFAULT;
+	c[n].type = C_BUTTON; c[n].x = 31; c[n].y = h - 2; c[n].label = "&Back"; c[n++].id = B_BACK;
+	c[n].type = C_BUTTON; c[n].x = 44; c[n].y = h - 2; c[n].label = "Cancel";
+	c[n].id = B_CANCEL; c[n++].flags = F_CANCEL;
+
+	tui_status(g_keys);
+	return tui_dialog(title, 70, h, c, n, act == ACT_REINSTALL ? n - 3 : g_oc_dest, check_options);
+}
+
+static int ui_install(int act)
+{
+	char done[200];
+	int r;
+
+	if (act == ACT_REINSTALL) {
+		strcpy(g_dest, g_old);
+	} else if (!g_dest[0] || (act == ACT_MOVE && !strcmp(g_dest, g_old))) {
+		sprintf(g_dest, "%c:\\BOXCLIP", boot_drive());
+		if (act == ACT_MOVE && !strcmp(g_dest, g_old)) {
+			sprintf(g_dest, "%c:\\DRIVERS\\BOXCLIP", boot_drive());
+		}
+	}
+	default_paths();
+	g_keep = 0;
+	r = ui_options(act);
+	if (r != B_OK) {
+		return r;
+	}
+	g_opt_reset = g_keep;
+	if (!g_windir[0]) {
+		g_opt_load = 0;
+	}
+	tui_status("Installing...");
+	tui_log_open(act == ACT_REINSTALL ? "Reinstalling" : act == ACT_MOVE ? "Moving" : "Installing");
+	if (do_install() != 0) {
+		tui_status("Enter=OK");
+		tui_log_wait("Setup stopped; nothing more was changed.");
+		return B_CANCEL;
+	}
+	sprintf(done, "BOXCLIP %s is installed in %s.  %s", VERSION, g_dest, finish_note());
+	tui_status("Enter=OK");
+	tui_log_wait(done);
+	return B_OK;
+}
+
+static int ui_uninstall(void)
+{
+	static char what[100];
+	static ctl_t c[10];
+	int settings = 1, n = 0, r;
+
+	memset(c, 0, sizeof(c));
+	sprintf(what, "This removes BOXCLIP from %s,", g_old);
+	c[n].type = C_TEXT; c[n].x = 3; c[n].y = 2; c[n].flags = F_UPPER; c[n++].label = what;
+	c[n].type = C_TEXT; c[n].x = 3; c[n].y = 3; c[n].flags = F_UPPER;
+	c[n++].label = "and its lines from AUTOEXEC.BAT and WIN.INI.";
+	c[n].type = C_TEXT; c[n].x = 3; c[n].y = 4; c[n].flags = F_UPPER;
+	c[n++].label = "Files in the files folder are kept.";
+	c[n].type = C_CHECK; c[n].x = 3; c[n].y = 6; c[n].val = &settings;
+	c[n++].label = "Also remove BOXCLIP's &settings from WIN.INI";
+	c[n].type = C_BUTTON; c[n].x = 12; c[n].y = 9; c[n].label = "&Uninstall";
+	c[n].id = B_OK; c[n++].flags = F_DEFAULT;
+	c[n].type = C_BUTTON; c[n].x = 29; c[n].y = 9; c[n].label = "&Back"; c[n++].id = B_BACK;
+	c[n].type = C_BUTTON; c[n].x = 40; c[n].y = 9; c[n].label = "Cancel";
+	c[n].id = B_CANCEL; c[n++].flags = F_CANCEL;
+
+	tui_status("Enter=Uninstall|Esc=Cancel|Tab=Next");
+	r = tui_dialog("Uninstall BOXCLIP", 56, 11, c, n, 4, 0);
+	if (r != B_OK) {
+		return r;
+	}
+	tui_status("Uninstalling...");
+	tui_log_open("Uninstalling");
+	do_uninstall(settings);
+	tui_status("Enter=OK");
+	tui_log_wait(g_reboot ? "BOXCLIP is uninstalled.  Restart the computer to finish."
+	                      : "BOXCLIP is uninstalled.");
+	return B_OK;
+}
+
+static int ui_main(int un)
+{
+	char title[60];
+	int r = B_BACK;
+
+	sprintf(title, "BOXCLIP %s Setup", VERSION);
+	tui_init(title);
+	g_ui = 1;
+	if (windows_running()) {
+		tui_status("Enter=Continue|Esc=Exit");
+		if (tui_msg("Windows Is Running",
+		            "It's best to install from plain DOS: BOXCLIPW.EXE can't be replaced "
+		            "while it runs, and the changes take effect after a restart anyway.\n\n"
+		            "Exit Windows and run INSTALL again, or continue anyway?",
+		            "&Continue|E&xit") != 0) {
+			r = B_CANCEL;
+		}
+	}
+	if (un && r == B_BACK) {
+		if (g_old[0]) {
+			r = ui_uninstall();
+		} else {
+			tui_msg("Uninstall", "BOXCLIP isn't installed: no BOXCLIP.EXE was found.", "OK");
+			r = B_CANCEL;
+		}
+	}
+	while (r == B_BACK) {
+		int act = ui_welcome();
+
+		if (act == ACT_EXIT) {
+			break;
+		}
+		r = act == ACT_UNINSTALL ? ui_uninstall() : ui_install(act);
+	}
+	g_ui = 0;
+	tui_done();
+	return r == B_OK ? 0 : 1;
 }
 
 int main(int argc, char **argv)
@@ -1152,7 +1727,6 @@ int main(int argc, char **argv)
 	char *slash;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
-	printf("BOXCLIP %s setup -- VirtualBox clipboard for DOS and Windows 3.x\n\n", VERSION);
 
 	/* Where this INSTALL.EXE and the files to copy are. */
 	_fullpath(g_self, argv[0], sizeof(g_self));
@@ -1177,43 +1751,33 @@ int main(int argc, char **argv)
 		case 'U':
 			un = 1;
 			break;
+		case 'R':
+			g_opt_reset = 1;
+			break;
 		case 'D':
-			if (a[2] == ':' && strlen(a + 3) < sizeof(g_dest)) {
+			if (a[2] == ':' && strlen(a + 3) < 60) {
 				strcpy(g_dest, a + 3);
 				norm_path(g_dest);
 			}
 			break;
 		case 'F':
-			if (a[2] == ':' && strlen(a + 3) < sizeof(g_filedir)) {
+			if (a[2] == ':' && strlen(a + 3) < 60) {
 				strcpy(g_filedir, a + 3);
 				norm_path(g_filedir);
 			}
 			break;
 		default:
-			puts("INSTALL            install, asking about each step\n"
-			     "INSTALL /Y         install with the defaults, no questions\n"
+			printf("BOXCLIP %s setup -- VirtualBox clipboard for DOS and Windows 3.x\n\n", VERSION);
+			puts("INSTALL            full-screen setup (install, reinstall, move, uninstall)\n"
+			     "INSTALL /Y         install with the defaults, no questions (reinstalls\n"
+			     "                   over an existing copy, keeping its folder)\n"
+			     "INSTALL /Y /U      uninstall, no questions\n"
+			     "INSTALL /R         with /Y: reset BOXCLIP's settings to the defaults\n"
 			     "INSTALL /D:C:\\DIR  install into C:\\DIR\n"
 			     "INSTALL /F:C:\\DIR  BOXCLIPW's files folder (default C:\\CLIPBRD)\n"
-			     "INSTALL /U         uninstall (the copy in the install folder)");
+			     "INSTALL /U         uninstall");
 			return a[1] == '?' ? 0 : 1;
 		}
-	}
-
-	if (windows_running()) {
-		puts("Windows is running.  It's best to install from plain DOS: BOXCLIPW.EXE\n"
-		     "can't be replaced while it runs, and the changes take effect after a\n"
-		     "restart anyway.");
-		if (!yes_no("Continue anyway?", 0)) {
-			return 1;
-		}
-		puts("");
-	}
-
-	if (un) {
-		if (!g_dest[0]) {
-			strcpy(g_dest, g_src);
-		}
-		return uninstall();
 	}
 	if (g_dest[0] && (!is_full_path(g_dest) || strchr(g_dest, ' '))) {
 		puts("/D needs a full path such as C:\\BOXCLIP.");
@@ -1223,5 +1787,14 @@ int main(int argc, char **argv)
 		puts("/F needs a full path such as C:\\CLIPBRD.");
 		return 1;
 	}
-	return install();
+
+	detect();
+	if (g_yes) {
+		printf("BOXCLIP %s setup -- VirtualBox clipboard for DOS and Windows 3.x\n\n", VERSION);
+		if (g_old[0]) {
+			printf("Found BOXCLIP %s in %s.\n", g_oldver, g_old);
+		}
+		return plain_main(un);
+	}
+	return ui_main(un);
 }

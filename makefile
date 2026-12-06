@@ -45,11 +45,17 @@ boxpaste.obj: src/boxpaste.c src/pastetsr.h src/vbox.h src/vmmdev.h
 	$(CC) $(DOSFLAGS) -fo=$@ src/boxpaste.c
 
 # Large model: WIN.INI and AUTOEXEC.BAT are edited in far memory.
-install.obj: src/install.c
-	$(CC) -bt=dos -fpi87 -ml -3 -os -s -zq -wx -we -i=$(%WATCOM)/h -fo=$@ src/install.c
+INSTFLAGS = -bt=dos -fpi87 -ml -3 -os -s -zq -wx -we -i=src -i=$(%WATCOM)/h
 
-inststub.exe: install.obj
-	$(LD) op quiet system dos op stack=8k name $@ file install.obj
+install.obj: src/install.c src/tui.h
+	$(CC) $(INSTFLAGS) -fo=$@ src/install.c
+
+# The installer's full-screen dialogs (MS-DOS Edit style).
+tui.obj: src/tui.c src/tui.h
+	$(CC) $(INSTFLAGS) -fo=$@ src/tui.c
+
+inststub.exe: install.obj tui.obj
+	$(LD) op quiet system dos op stack=8k name $@ file { install.obj tui.obj }
 
 # The complete INSTALL.EXE: the installer with the programs and docs
 # appended by mkinst, a tool built for the machine doing the build (the

@@ -50,23 +50,34 @@ it from plain DOS -- not from Windows:
 A:\>INSTALL
 ```
 
-It asks where to install (default `C:\BOXCLIP`) and then, one question at a
-time, whether to
+Setup is a full-screen program in the style of MS-DOS Edit and QBasic
+(keyboard or mouse).  It looks for an existing copy of BOXCLIP -- through
+`WIN.INI`, `AUTOEXEC.BAT`, the `PATH` and `C:\BOXCLIP` -- and, if it finds
+one, offers to **reinstall or upgrade it in the same folder**, **move it**
+to a different folder, or **uninstall** it.  One screen then sets:
 
-* add that folder to the `PATH` in `AUTOEXEC.BAT`, so `BOXCLIP` works from
-  any folder,
-* load BOXPASTE from `AUTOEXEC.BAT`, and
-* start BOXCLIPW with Windows (`load=` in `WIN.INI`), and
-* set BOXCLIPW's files folder, where pasted host files go by default
-  (`C:\CLIPBRD` unless you pick another; it is created if missing).
+* the install folder (default `C:\BOXCLIP`),
+* the Windows folder (found on the `PATH` or in `\WINDOWS`; leave it empty
+  to leave Windows alone),
+* BOXCLIPW's files folder, where pasted host files go by default
+  (`C:\CLIPBRD`; created if missing),
+* whether to add the install folder to the `PATH` in `AUTOEXEC.BAT`, load
+  BOXPASTE from `AUTOEXEC.BAT`, and start BOXCLIPW with Windows (`load=` in
+  `WIN.INI`), and
+* on a reinstall, whether to **keep your BOXCLIP settings** (the `[BOXCLIP]`
+  section of `WIN.INI` and BOXPASTE's switches) or **reset them to the
+  defaults**.
 
-Lines go in before the line that starts Windows, an earlier install's
-lines are updated instead of duplicated (keeping BOXPASTE's switches), and
-the first time a file is changed the original is kept as `AUTOEXEC.BXK` /
-`WIN.BXK`.  `INSTALL /Y` takes every default without asking, `INSTALL
-/D:C:\TOOLS\BOXCLIP` picks the folder, `INSTALL /F:D:\XFER` the files
-folder, and `INSTALL /U` -- run from the
-install folder -- takes it all out again.  Restart afterwards.
+On a reinstall the checkboxes start out as the existing copy has them, and
+unticking one takes that line out.  Lines go in before the line that
+starts Windows, an earlier install's lines are updated instead of
+duplicated, and the first time a file is changed the original is kept as
+`AUTOEXEC.BXK` / `WIN.BXK`.  Restart afterwards.
+
+For scripts, `INSTALL /Y` installs without questions in plain text
+(reinstalling where it finds BOXCLIP, keeping its settings; add `/R` to
+reset them), `/D:C:\TOOLS\BOXCLIP` picks the folder, `/F:D:\XFER` the files
+folder, and `INSTALL /Y /U` uninstalls.
 
 The release also has the programs as separate files.  Installing by hand
 is just as easy: copy the `.EXE` files somewhere, add

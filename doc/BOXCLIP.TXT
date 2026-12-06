@@ -16,18 +16,26 @@ INSTALLING
 INSTALL.EXE carries all the other files: it is the only one you need to
 get into the VM.  The release also has BOXCLIP.IMG, a floppy image with
 the installer: attach it with Devices > Floppy Drives in the VM window and
-run A:\INSTALL.  Run it from plain DOS (not from Windows).  It asks for a folder
-(default C:\BOXCLIP), copies the files there, and then asks whether to add
-the folder to the PATH in AUTOEXEC.BAT, load BOXPASTE from AUTOEXEC.BAT,
-start BOXCLIPW with Windows (load= in WIN.INI), and which folder BOXCLIPW
-should use for files (default C:\CLIPBRD; it is created if missing).
-Originals are kept as AUTOEXEC.BXK and WIN.BXK; running it again updates
-rather than adds.
+run A:\INSTALL.  Run it from plain DOS (not from Windows).
 
-  INSTALL /Y            every default, no questions
+Setup is a full-screen program (keyboard or mouse).  It finds an existing
+copy of BOXCLIP and offers to reinstall or upgrade it in its folder, move
+it to another folder, or uninstall it.  It then asks for the install
+folder (default C:\BOXCLIP), the Windows folder, and the folder BOXCLIPW
+uses for files (default C:\CLIPBRD; created if missing), and whether to
+add the install folder to the PATH in AUTOEXEC.BAT, load BOXPASTE from
+AUTOEXEC.BAT, and start BOXCLIPW with Windows (load= in WIN.INI).  On a
+reinstall you can keep your BOXCLIP settings ([BOXCLIP] in WIN.INI and
+BOXPASTE's switches) or reset them to the defaults.  Originals are kept
+as AUTOEXEC.BXK and WIN.BXK; running it again updates rather than adds.
+
+  INSTALL /Y            no questions, plain text: install, or reinstall
+                        where BOXCLIP is found, keeping its settings
+  INSTALL /Y /R         the same, resetting BOXCLIP's settings
+  INSTALL /Y /U         uninstall, no questions
   INSTALL /D:C:\DIR     install into C:\DIR
   INSTALL /F:C:\DIR     BOXCLIPW's files folder (default C:\CLIPBRD)
-  INSTALL /U            uninstall (run the copy in the install folder)
+  INSTALL /U            go straight to uninstalling
 
 Restart afterwards.
 
