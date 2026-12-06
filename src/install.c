@@ -6,6 +6,7 @@
  *   INSTALL            asks where to install and what to set up
  *   INSTALL /Y         everything, with the defaults, no questions
  *   INSTALL /D:C:\DIR  install into C:\DIR
+ *   INSTALL /F:C:\DIR  BOXCLIPW's files folder (default C:\CLIPBRD)
  *   INSTALL /U         uninstall (run the INSTALL.EXE in the install folder)
  *
  * The release INSTALL.EXE carries the files it installs, appended after the
@@ -22,7 +23,8 @@
  * Copies the programs and docs, then (each one asked first):
  *   - adds the folder to the PATH in AUTOEXEC.BAT,
  *   - loads BOXPASTE from AUTOEXEC.BAT,
- *   - starts BOXCLIPW with Windows (load= in WIN.INI).
+ *   - starts BOXCLIPW with Windows (load= in WIN.INI),
+ *   - sets and creates BOXCLIPW's files folder (FileDir= in WIN.INI).
  * Edited files are backed up first (AUTOEXEC.BXK, WIN.BXK) unless a backup
  * already exists, lines are never added twice, and an older install's
  * lines are updated rather than duplicated.  New AUTOEXEC.BAT lines go
@@ -39,7 +41,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "1.5"
+#define VERSION "1.6"
 
 #define MAX_PATH    80
 #define MAX_LINES   600
@@ -52,6 +54,7 @@ static const char *const g_files[] = {
 
 static int g_yes;                       /* /Y: take every default */
 static char g_dest[MAX_PATH];
+static char g_filedir[MAX_PATH];        /* BOXCLIPW's files folder (/F:) */
 static char g_src[MAX_PATH];
 static char g_self[MAX_PATH];           /* this INSTALL.EXE */
 
@@ -771,6 +774,74 @@ static void winini_load_line(text_t *t, int add)
 	}
 }
 
+/* The value of key in [section] (empty if none).  Returns its line or -1. */
+static int ini_get(text_t *t, const char *section, const char *key, char *out, size_t size)
+{
+	size_t sl = strlen(section), kl = strlen(key);
+	int i, in = 0;
+
+	out[0] = '\0';
+	for (i = 0; i < t->n; i++) {
+		const char *s = t->line[i];
+
+		while (*s == ' ' || *s == '\t') {
+			s++;
+		}
+		if (*s == '[') {
+			in = ieq(s + 1, section, sl) && s[1 + sl] == ']';
+		} else if (in && ieq(s, key, kl)) {
+			const char *p = s + kl;
+
+			while (*p == ' ' || *p == '\t') {
+				p++;
+			}
+			if (*p == '=') {
+				p++;
+				while (*p == ' ' || *p == '\t') {
+					p++;
+				}
+				strncpy(out, p, size - 1);
+				out[size - 1] = '\0';
+				return i;
+			}
+		}
+	}
+	return -1;
+}
+
+/* Sets key=value in [section], adding either as needed. */
+static void ini_set(text_t *t, const char *section, const char *key, const char *value)
+{
+	char line[200], old[160];
+	size_t sl = strlen(section);
+	int i, at = ini_get(t, section, key, old, sizeof(old));
+
+	sprintf(line, "%s=%s", key, value);
+	if (at >= 0) {
+		if (strcmp(old, value)) {
+			text_set(t, at, line);
+		}
+		return;
+	}
+	for (i = 0; i < t->n; i++) {
+		const char *s = t->line[i];
+
+		while (*s == ' ' || *s == '\t') {
+			s++;
+		}
+		if (*s == '[' && ieq(s + 1, section, sl) && s[1 + sl] == ']') {
+			text_insert(t, i + 1, line);
+			return;
+		}
+	}
+	sprintf(old, "[%s]", section);
+	if (t->n && t->line[t->n - 1][0]) {
+		text_insert(t, t->n, "");
+	}
+	text_insert(t, t->n, old);
+	text_insert(t, t->n, line);
+}
+
 /* Windows folder: the one holding WIN.COM on the PATH, else \WINDOWS on
  * the boot drive. */
 static void find_windows(char *out)
@@ -885,7 +956,9 @@ static int edit_autoexec(int path, int boxpaste, int add)
 	return t.changed;
 }
 
-static int edit_winini(const char *windir, int add)
+/* load: 1 add BOXCLIPW to load=, 0 take it out, -1 leave it; filedir: the
+ * folder BOXCLIPW's file dialogs start in (0 = leave it). */
+static int edit_winini(const char *windir, int load, const char *filedir)
 {
 	char file[MAX_PATH];
 
@@ -894,7 +967,12 @@ static int edit_winini(const char *windir, int add)
 		printf("Couldn't read %s.\n", file);
 		return -1;
 	}
-	winini_load_line(&t, add);
+	if (load >= 0) {
+		winini_load_line(&t, load);
+	}
+	if (filedir) {
+		ini_set(&t, "BOXCLIP", "FileDir", filedir);
+	}
 	if (t.changed) {
 		if (text_save(&t, file) != 0) {
 			printf("Couldn't write %s.\n", file);
@@ -990,10 +1068,34 @@ static int install(void)
 		if (!exists(ini)) {
 			printf("No WIN.INI in %s; skipping Windows.\n", windir);
 		} else {
+			int load;
+
 			sprintf(q, "Start BOXCLIPW with Windows (load= in %s)?", ini);
-			if (yes_no(q, 1)) {
-				edit_winini(windir, 1);
+			load = yes_no(q, 1);
+
+			/* Where BOXCLIPW pastes host files and copies files from. */
+			if (!g_filedir[0] && text_load(&t, ini) == 0) {
+				ini_get(&t, "BOXCLIP", "FileDir", g_filedir, sizeof(g_filedir));
+				text_free(&t);
 			}
+			if (!g_filedir[0]) {
+				sprintf(g_filedir, "%c:\\CLIPBRD", boot_drive());
+			}
+			puts("");
+			puts("BOXCLIPW pastes host files into, and copies files from, a files folder");
+			puts("by default (you can change it later from its icon's menu).");
+			while (!g_yes) {
+				ask_line("Files folder", g_filedir, sizeof(g_filedir));
+				norm_path(g_filedir);
+				if (is_full_path(g_filedir) && strlen(g_filedir) < 60) {
+					break;
+				}
+				puts("Please give a full path such as C:\\CLIPBRD.");
+			}
+			if (make_dirs(g_filedir) != 0) {
+				printf("Couldn't create %s; BOXCLIPW will try again when it starts.\n", g_filedir);
+			}
+			edit_winini(windir, load ? 1 : -1, g_filedir);
 		}
 	} else {
 		puts("Skipping Windows.");
@@ -1025,7 +1127,7 @@ static int uninstall(void)
 	if (windir[0]) {
 		join(file, windir, "WIN.INI");
 		if (exists(file)) {
-			edit_winini(windir, 0);
+			edit_winini(windir, 0, 0);
 		}
 	}
 	for (i = 0; g_files[i]; i++) {
@@ -1081,10 +1183,17 @@ int main(int argc, char **argv)
 				norm_path(g_dest);
 			}
 			break;
+		case 'F':
+			if (a[2] == ':' && strlen(a + 3) < sizeof(g_filedir)) {
+				strcpy(g_filedir, a + 3);
+				norm_path(g_filedir);
+			}
+			break;
 		default:
 			puts("INSTALL            install, asking about each step\n"
 			     "INSTALL /Y         install with the defaults, no questions\n"
 			     "INSTALL /D:C:\\DIR  install into C:\\DIR\n"
+			     "INSTALL /F:C:\\DIR  BOXCLIPW's files folder (default C:\\CLIPBRD)\n"
 			     "INSTALL /U         uninstall (the copy in the install folder)");
 			return a[1] == '?' ? 0 : 1;
 		}
@@ -1108,6 +1217,10 @@ int main(int argc, char **argv)
 	}
 	if (g_dest[0] && (!is_full_path(g_dest) || strchr(g_dest, ' '))) {
 		puts("/D needs a full path such as C:\\BOXCLIP.");
+		return 1;
+	}
+	if (g_filedir[0] && !is_full_path(g_filedir)) {
+		puts("/F needs a full path such as C:\\CLIPBRD.");
 		return 1;
 	}
 	return install();

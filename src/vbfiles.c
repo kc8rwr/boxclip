@@ -53,7 +53,7 @@ typedef struct {
 	shcl_t *s;
 	uint64_t ctx;
 	const uint16_t *cp;
-	int list_only, overwrite, quiet;
+	int list_only, overwrite, quiet, no_parent;
 	volatile int *brk;
 	int (*confirm)(const char *dospath);
 	vbf_item_fn item;
@@ -506,13 +506,16 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 			x->path[plen] = '\0';
 			return 1;
 		}
-		if (!x->list_only && !exists(dospath) && mkdir(dospath) != 0) {
+		if (depth == 0 && x->no_parent) {
+			strcpy(sub, dosdir);        /* its contents go straight into dest */
+		} else if (!x->list_only && !exists(dospath) && mkdir(dospath) != 0) {
 			vbf_print(VBF_ERR, "BOXCLIP: can't create folder %s\n", dospath);
 			x->failed++;
 			x->path[plen] = '\0';
 			return 1;
+		} else {
+			sprintf(sub, "%s\\", dospath);
 		}
-		sprintf(sub, "%s\\", dospath);
 		rc = shcltx_list_open(x->s, x->ctx, x->path_lin, (uint32_t)far_strlen(x->path) + 1, &h);
 		if (rc < 0) {
 			err_out("listing a host folder", rc);
@@ -722,6 +725,7 @@ int files_receive_on(shcl_t *s, const vbfiles_opts_t *o)
 	x.list_only = o->list_only;
 	x.overwrite = o->overwrite;
 	x.quiet = o->quiet;
+	x.no_parent = o->no_parent;
 	x.brk = o->brk;
 	x.confirm = o->confirm;
 	x.item = o->item;

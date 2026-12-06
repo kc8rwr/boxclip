@@ -37,7 +37,7 @@
 #define stderr stdout
 #endif
 
-#define BOXCLIP_VERSION "1.5"
+#define BOXCLIP_VERSION "1.6"
 
 #define EXIT_OK         0
 #define EXIT_NOTEXT     1

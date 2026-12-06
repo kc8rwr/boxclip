@@ -5,6 +5,7 @@
 #define DLG_FOLDER      100
 #define DLG_PROGRESS    101
 #define DLG_NEWDIR      102
+#define DLG_PICKDIR     103
 
 #define IDC_PATH        201
 #define IDC_DIRS        202
@@ -13,5 +14,6 @@
 #define IDC_TOTAL       205
 #define IDC_NEWDIR      206
 #define IDC_NAME        207
+#define IDC_KEEPPARENT  208
 
 #endif

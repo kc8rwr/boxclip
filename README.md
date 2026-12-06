@@ -56,13 +56,16 @@ time, whether to
 * add that folder to the `PATH` in `AUTOEXEC.BAT`, so `BOXCLIP` works from
   any folder,
 * load BOXPASTE from `AUTOEXEC.BAT`, and
-* start BOXCLIPW with Windows (`load=` in `WIN.INI`).
+* start BOXCLIPW with Windows (`load=` in `WIN.INI`), and
+* set BOXCLIPW's files folder, where pasted host files go by default
+  (`C:\CLIPBRD` unless you pick another; it is created if missing).
 
 Lines go in before the line that starts Windows, an earlier install's
 lines are updated instead of duplicated (keeping BOXPASTE's switches), and
 the first time a file is changed the original is kept as `AUTOEXEC.BXK` /
 `WIN.BXK`.  `INSTALL /Y` takes every default without asking, `INSTALL
-/D:C:\TOOLS\BOXCLIP` picks the folder, and `INSTALL /U` -- run from the
+/D:C:\TOOLS\BOXCLIP` picks the folder, `INSTALL /F:D:\XFER` the files
+folder, and `INSTALL /U` -- run from the
 install folder -- takes it all out again.  Restart afterwards.
 
 The release also has the programs as separate files.  Installing by hand
@@ -285,9 +288,16 @@ for its menu:
   item's name and size, folders with how many files they hold, and the
   DOS 8.3 name an item will get if its own doesn't fit (`Long Report.doc
   -> LONGRE~1.DOC`) -- and lets you pick the folder to save into (starting
-  in the current folder, then the last one used).  **New Folder...**
-  makes a folder there and goes into it.  The copy has a progress window
+  in the files folder, then the last one used).  **New Folder...**
+  makes a folder there and goes into it.  When the host copied a single
+  folder, **Keep parent folder** (ticked each time) decides whether that
+  folder is created, or just what's inside it is saved straight into the
+  folder you picked -- handy when you put files in a folder on the host
+  only to copy them in one go.  The copy has a progress window
   with Cancel, and existing files are only replaced if you say so.
+* **Files folder...:** the folder both file dialogs start in, saved in
+  `WIN.INI`.  It is created again if it goes missing; **New Folder...**
+  makes a new one.
 * **Connection status:** whether BOXCLIPW is connected to the host.
 * **Close:** unload BOXCLIPW.
 
@@ -310,6 +320,7 @@ Unicode=Convert     Convert, Strip or Raw
 BasicChars=1        0 = real 0x80-0x9F characters in plain text too
 TextOnly=0          1 = plain text only
 ShowIcon=1          0 = no icon: BOXCLIPW runs hidden, set things here
+FileDir=C:\CLIPBRD  where the file dialogs start (made if missing)
 ```
 
 To update BOXCLIPW, unload it first (`BOXCLIPW /U` from File > Run), then

@@ -19,11 +19,14 @@ the installer: attach it with Devices > Floppy Drives in the VM window and
 run A:\INSTALL.  Run it from plain DOS (not from Windows).  It asks for a folder
 (default C:\BOXCLIP), copies the files there, and then asks whether to add
 the folder to the PATH in AUTOEXEC.BAT, load BOXPASTE from AUTOEXEC.BAT,
-and start BOXCLIPW with Windows (load= in WIN.INI).  Originals are kept as
-AUTOEXEC.BXK and WIN.BXK; running it again updates rather than adds.
+start BOXCLIPW with Windows (load= in WIN.INI), and which folder BOXCLIPW
+should use for files (default C:\CLIPBRD; it is created if missing).
+Originals are kept as AUTOEXEC.BXK and WIN.BXK; running it again updates
+rather than adds.
 
   INSTALL /Y            every default, no questions
   INSTALL /D:C:\DIR     install into C:\DIR
+  INSTALL /F:C:\DIR     BOXCLIPW's files folder (default C:\CLIPBRD)
   INSTALL /U            uninstall (run the copy in the install folder)
 
 Restart afterwards.
@@ -147,7 +150,13 @@ at the bottom of the screen as an icon labelled BOXCLIP; click it for:
                            the icon (it then reads BOXCLIP (files)).
   Paste host files here... shows the host's files (names, sizes, the DOS
                            names they'll get) and saves them into a
-                           folder you pick; New Folder... makes one
+                           folder you pick; New Folder... makes one.
+                           For a single folder, untick Keep parent
+                           folder to save just what's inside it.
+  Files folder...          the folder both file dialogs start in (the
+                           installer's choice, default C:\CLIPBRD);
+                           within a session they start in the last
+                           folder used.  New Folder... makes one.
   Connection status
   Close                    unload BOXCLIPW
 
@@ -160,6 +169,7 @@ unloads it, BOXCLIPW /S shows its connection status.  WIN.INI settings:
   BasicChars=1           0 = real curly quotes etc. in plain text too
   TextOnly=0             1 = plain text only
   ShowIcon=1             0 = no icon (runs hidden; set things here)
+  FileDir=C:\CLIPBRD     where the file dialogs start (made if missing)
 
 To update BOXCLIPW, unload it first (BOXCLIPW /U from File > Run), then copy
 the new file: Windows locks a running program's file.

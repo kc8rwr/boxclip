@@ -39,6 +39,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <direct.h>
+#include <io.h>
 #include <dos.h>
 #include <windows.h>
 #include <commdlg.h>
@@ -55,7 +56,7 @@
 
 #define APP_NAME        "BOXCLIPW"
 #define APP_TITLE       "BOXCLIP clipboard agent"
-#define APP_VERSION     "1.5"
+#define APP_VERSION     "1.6"
 #define CLASS_NAME      "BoxClipAgent"
 
 #define TIMER_ID        1
@@ -97,6 +98,7 @@ static BOOL      g_own_real;            /* we own the clipboard with real data
 #define IDM_BASIC       0x0170
 #define IDM_SENDFILES   0x0180
 #define IDM_RECVFILES   0x0190
+#define IDM_FILEDIR     0x01A0
 
 /* File transfers (vbfiles.c). */
 static const uint16_t *g_cp_oem;        /* DOS code page, for file names */
@@ -105,7 +107,10 @@ static BOOL      g_files_busy;          /* receiving: the host link is in use */
 static volatile int g_files_cancel;
 static HWND      g_progress;            /* receiving: progress dialog */
 static uint32_t  g_host_raw;            /* host formats, unfiltered */
-static char      g_dest[80];            /* last folder pasted into */
+static char      g_dest[80];            /* folder file dialogs start in: the
+                                           files folder, then the last used */
+static BOOL      g_pick_dir;            /* folder dialog: just choosing it */
+static BOOL      g_keep_parent;         /* paste one folder, not its contents */
 
 static DWORD     g_offered_at;          /* when we last offered text to the host */
 #define OFFER_GRACE_MS  1000
@@ -866,6 +871,7 @@ static void build_menu(void)
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_SENDFILES, "Copy &files to host...");
 	AppendMenu(m, MF_STRING, IDM_RECVFILES, "Paste host files &here...");
+	AppendMenu(m, MF_STRING, IDM_FILEDIR, "Files f&older...");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_STATUS, "Connection st&atus...");
 	update_menu();
@@ -1122,6 +1128,49 @@ static void on_drop(HDROP drop)
 	}
 }
 
+/* Makes path (OEM, "C:\\A\\B") the current drive and folder. */
+static BOOL go_to_dir(const char *path)
+{
+	unsigned drives;
+
+	if (path[0] && path[1] == ':') {
+		_dos_setdrive((unsigned)((path[0] | 0x20) - 'a' + 1), &drives);
+	}
+	return chdir(path) == 0;
+}
+
+/* Creates path and any folders above it that are missing. */
+static BOOL make_dirs(const char *path)
+{
+	char part[80];
+	size_t i, n = strlen(path);
+
+	if (n >= sizeof(part)) {
+		return FALSE;
+	}
+	for (i = 0; i <= n; i++) {
+		part[i] = path[i];
+		if ((path[i] == '\\' || path[i] == '\0') && i > 0 && part[i - 1] != ':' &&
+		    !(i == 2 && path[1] == ':')) {
+			part[i] = '\0';
+			if (access(part, 0) != 0) {
+				mkdir(part);
+			}
+			part[i] = path[i];
+		}
+	}
+	return access(path, 0) == 0;
+}
+
+/* Starts in the files folder or the last folder used, creating it again if
+ * it went away.  Without one, the current folder stays. */
+static void go_to_dest(void)
+{
+	if (g_dest[0] && !go_to_dir(g_dest) && make_dirs(g_dest)) {
+		go_to_dir(g_dest);
+	}
+}
+
 /* "Copy files to host...": the standard Open dialog, several files at once. */
 static void choose_files(void)
 {
@@ -1140,6 +1189,9 @@ static void choose_files(void)
 	ofn.lpstrFile = buf;
 	ofn.nMaxFile = sizeof(buf);
 	ofn.lpstrTitle = "Copy Files to Host";
+	if (g_dest[0]) {
+		ofn.lpstrInitialDir = g_dest;
+	}
 	ofn.Flags = OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
 	if (!GetOpenFileName(&ofn)) {
 		return;
@@ -1360,7 +1412,19 @@ BOOL FAR PASCAL __export FolderDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 	(void)lp;
 	switch (msg) {
 	case WM_INITDIALOG:
-		fill_items(dlg);
+		if (!g_pick_dir) {
+			fill_items(dlg);
+			/* One folder: paste it, or just what is inside it? */
+			if (g_nitems == 1 && !g_more_items && g_items[0].is_dir) {
+				char label[80];
+
+				sprintf(label, "&Keep parent folder (%s\\)", g_items[0].shortn);
+				SetDlgItemText(dlg, IDC_KEEPPARENT, label);
+				CheckDlgButton(dlg, IDC_KEEPPARENT, 1);
+			} else {
+				ShowWindow(GetDlgItem(dlg, IDC_KEEPPARENT), SW_HIDE);
+			}
+		}
 		strcpy(spec, "*.*");
 		DlgDirList(dlg, spec, IDC_DIRS, IDC_PATH, DDL_DIRECTORY | DDL_DRIVES | DDL_EXCLUSIVE);
 		return TRUE;
@@ -1384,6 +1448,8 @@ BOOL FAR PASCAL __export FolderDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 			if (!getcwd(g_dest, sizeof(g_dest) - 2)) {
 				g_dest[0] = '\0';
 			}
+			g_keep_parent = g_pick_dir || !IsWindowVisible(GetDlgItem(dlg, IDC_KEEPPARENT)) ||
+			                IsDlgButtonChecked(dlg, IDC_KEEPPARENT);
 			EndDialog(dlg, g_dest[0] != '\0');
 			return TRUE;
 		case IDCANCEL:
@@ -1502,16 +1568,10 @@ static void receive_files(void)
 		return;
 	}
 
-	/* The folder picker starts in the last folder used (else the current
-	 * one); the list of items is relative to it for the DOS names. */
-	if (g_dest[0]) {
-		unsigned drives;
-
-		if (g_dest[1] == ':') {
-			_dos_setdrive((unsigned)((g_dest[0] | 0x20) - 'a' + 1), &drives);
-		}
-		chdir(g_dest);
-	}
+	/* The folder picker starts in the files folder or the last one used
+	 * (else the current one); the list of items is relative to it for the
+	 * DOS names. */
+	go_to_dest();
 
 	/* First pass: just the list -- names and sizes, nothing copied. */
 	old = SetCursor(LoadCursor(0, IDC_WAIT));
@@ -1538,6 +1598,7 @@ static void receive_files(void)
 		return;
 	}
 
+	g_pick_dir = FALSE;
 	proc = MakeProcInstance((FARPROC)FolderDlgProc, g_inst);
 	ok = DialogBox(g_inst, MAKEINTRESOURCE(DLG_FOLDER), g_hwnd, (DLGPROC)proc);
 	FreeProcInstance(proc);
@@ -1562,6 +1623,7 @@ static void receive_files(void)
 	o.cp = g_cp_oem;
 	o.brk = &g_files_cancel;
 	o.dest = dest;
+	o.no_parent = !g_keep_parent;
 	o.confirm = confirm_replace;
 	o.formats = &formats;
 	result = files_receive_on(&g_s, &o);
@@ -1574,6 +1636,27 @@ static void receive_files(void)
 
 	show_result(result == FILES_OK && !g_errors[0],
 	            g_files_cancel ? "Stopped." : g_last[0] ? g_last : "Done.");
+}
+
+/* "Files folder...": where the file dialogs start, saved in WIN.INI. */
+static void choose_dir(void)
+{
+	char saved[80];
+	FARPROC proc;
+	int ok;
+
+	GetProfileString("BOXCLIP", "FileDir", "", saved, sizeof(saved));
+	if (saved[0] && !go_to_dir(saved) && make_dirs(saved)) {
+		go_to_dir(saved);
+	}
+	g_pick_dir = TRUE;
+	proc = MakeProcInstance((FARPROC)FolderDlgProc, g_inst);
+	ok = DialogBox(g_inst, MAKEINTRESOURCE(DLG_PICKDIR), g_hwnd, (DLGPROC)proc);
+	FreeProcInstance(proc);
+	g_pick_dir = FALSE;
+	if (ok > 0) {
+		WriteProfileString("BOXCLIP", "FileDir", g_dest);
+	}
 }
 
 /* --------------------------------------------------------------- window */
@@ -1635,6 +1718,9 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 			if (!g_files_busy) {
 				receive_files();
 			}
+			return 0;
+		case IDM_FILEDIR:
+			choose_dir();
 			return 0;
 		}
 		break;
@@ -1792,7 +1878,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		           "BOXCLIPW /S\tshow connection status\n\n"
 		           "Click its icon for settings and file transfers; drop files on it to "
 		           "put them on the host clipboard.  WIN.INI [BOXCLIP]: CodePage=1252,\n"
-		           "Unicode=Convert|Strip|Raw, BasicChars=1|0, TextOnly=0|1, ShowIcon=0|1.",
+		           "Unicode=Convert|Strip|Raw, BasicChars=1|0, TextOnly=0|1, ShowIcon=0|1,\n"
+		           "FileDir=C:\\CLIPBRD (where file dialogs start).",
 		           APP_TITLE, MB_OK | MB_ICONINFORMATION);
 		return 0;
 	}
@@ -1858,6 +1945,10 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	g_text_only = GetProfileInt("BOXCLIP", "TextOnly", 0) != 0;
 	g_basic = GetProfileInt("BOXCLIP", "BasicChars", 1) != 0;
 	g_show_icon = GetProfileInt("BOXCLIP", "ShowIcon", 1) != 0;
+	GetProfileString("BOXCLIP", "FileDir", "", g_dest, sizeof(g_dest));
+	if (g_dest[0] && access(g_dest, 0) != 0 && !make_dirs(g_dest)) {
+		g_dest[0] = '\0';              /* can't make it: use the current one */
+	}
 
 	memset(&wc, 0, sizeof(wc));
 	wc.lpfnWndProc = AgentWndProc;

@@ -35,6 +35,8 @@ typedef struct {
 	                           report); out: the last report seen */
 	vbf_item_fn item;       /* see above; with quiet, nothing is printed */
 	const uint16_t *item_cp;    /* code page for item names (0 = cp) */
+	int no_parent;          /* top-level folders: save what is inside them
+	                           straight into dest, not the folders themselves */
 } vbfiles_opts_t;
 
 /* --- on the caller's connection (opened with SHCL_GF_TRANSFERS) --- */
