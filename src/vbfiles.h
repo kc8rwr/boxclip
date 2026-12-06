@@ -68,6 +68,9 @@ int files_receive(const vbfiles_opts_t *o);
  *  host until a key is pressed.  @returns FILES_xxx. */
 int files_send(const vbfiles_opts_t *o, int argc, char **argv);
 
+/** A size for people: "512 bytes", "48.13 KB", "3.40 MB", "1.25 GB". */
+void vbf_size(char *out, uint64_t n);
+
 /* --- platform hooks (DOS: vbfiles.c; Windows: boxclipw.c) --- */
 
 #define VBF_OUT         0       /* progress, results */

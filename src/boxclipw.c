@@ -1293,26 +1293,9 @@ static void on_item(const char *name, const char *shortn, int fit, int depth,
 	}
 }
 
-/* "48,128 bytes", "312 KB", "3.4 MB" */
 static void fmt_size(char *out, unsigned long n)
 {
-	if (n < 100000UL) {
-		if (n >= 1000) {
-			sprintf(out, "%lu,%03lu bytes", n / 1000, n % 1000);
-		} else {
-			sprintf(out, "%lu bytes", n);
-		}
-	} else if (n < 10UL * 1024 * 1024) {
-		if (n < 1024UL * 1024) {
-			sprintf(out, "%lu KB", (n + 512) / 1024);
-		} else {
-			unsigned long t = (n / 1024 * 10 + 512) / 1024;
-
-			sprintf(out, "%lu.%lu MB", t / 10, t % 10);
-		}
-	} else {
-		sprintf(out, "%lu MB", (n + 512UL * 1024) / (1024UL * 1024));
-	}
+	vbf_size(out, n);
 }
 
 static void fill_items(HWND dlg)

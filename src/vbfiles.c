@@ -95,16 +95,43 @@ static int halted(rx_t *x)
 	return x->cancelled || stopped(x->brk);
 }
 
+/* "512 bytes", "48.13 KB", "3.40 MB", "1.25 GB" (1 KB = 1024 bytes). */
+void vbf_size(char *out, uint64_t n)
+{
+	static const char *const unit[] = { "KB", "MB", "GB" };
+	uint64_t u = 1024;
+	unsigned long h;
+	int i = 0;
+
+	if (n < 1024) {
+		sprintf(out, "%lu byte%s", (unsigned long)n, n == 1 ? "" : "s");
+		return;
+	}
+	while (i < 2 && n >= u * 1024) {
+		u *= 1024;
+		i++;
+	}
+	h = (unsigned long)((n * 100 + u / 2) / u);     /* hundredths */
+	if (h >= 102400UL && i < 2) {               /* 1023.999 KB rounds to 1.00 MB */
+		u *= 1024;
+		i++;
+		h = (unsigned long)((n * 100 + u / 2) / u);
+	}
+	sprintf(out, "%lu.%02lu %s", h / 100, h % 100, unit[i]);
+}
+
 static void print_rate(uint64_t bytes, uint32_t t)
 {
 	unsigned long tenths;
+	char rate[24];
 
 	if (!bytes || !t) {
 		return;
 	}
 	tenths = (unsigned long)t * 100UL / 182UL;
 	vbf_print(VBF_OUT, " in %lu.%lu s", tenths / 10, tenths % 10);
-	vbf_print(VBF_OUT, " (%lu KB/s)", (unsigned long)(bytes / 1024) * 182UL / ((unsigned long)t * 10UL));
+	vbf_size(rate, bytes * 182 / ((uint64_t)t * 10));
+	vbf_print(VBF_OUT, " (%s/s)", rate);
 }
 
 static int32_t err_out(const char *what, int32_t rc)
@@ -482,7 +509,10 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 			if (is_dir) {
 				vbf_print(VBF_OUT, "%s", "\\");
 			} else {
-				vbf_print(VBF_OUT, "  (%lu bytes)", (unsigned long)info_size(info));
+				char sz[24];
+
+				vbf_size(sz, info_size(info));
+				vbf_print(VBF_OUT, "  (%s)", sz);
 			}
 			if (!fit) {
 				vbf_print(VBF_OUT, "  -> %s", shortn);
@@ -800,9 +830,15 @@ done:
 		vbf_print(VBF_ERR, "BOXCLIP: stopped\n");
 		result = FILES_ERROR;
 	} else if (x.list_only) {
-		vbf_print(VBF_OUT, "%lu file(s), %lu folder(s), %lu bytes\n", x.files, x.dirs, (unsigned long)x.bytes);
+		char sz[24];
+
+		vbf_size(sz, x.bytes);
+		vbf_print(VBF_OUT, "%lu file(s), %lu folder(s), %s\n", x.files, x.dirs, sz);
 	} else if (!x.quiet) {
-		vbf_print(VBF_OUT, "%lu file(s) and %lu folder(s) saved, %lu bytes", x.files, x.dirs, (unsigned long)x.bytes);
+		char sz[24];
+
+		vbf_size(sz, x.bytes);
+		vbf_print(VBF_OUT, "%lu file(s) and %lu folder(s) saved, %s", x.files, x.dirs, sz);
 		if (x.skipped) {
 			vbf_print(VBF_OUT, ", %lu skipped", x.skipped);
 		}
@@ -1535,7 +1571,10 @@ void files_offer_end(tx_t *t, int report)
 {
 	close_all(t);
 	if (report && !t->quiet) {
-		vbf_print(VBF_OUT, "%lu file(s) sent, %lu bytes", t->files_sent, (unsigned long)t->bytes_sent);
+		char sz[24];
+
+		vbf_size(sz, t->bytes_sent);
+		vbf_print(VBF_OUT, "%lu file(s) sent, %s", t->files_sent, sz);
 		print_rate(t->bytes_sent, t->last_read - t->first_read);
 		vbf_print(VBF_OUT, "\n");
 		if (t->verbose) {
