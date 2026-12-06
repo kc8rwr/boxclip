@@ -284,9 +284,10 @@ for its menu:
   programs use TrueType fonts and you want the real characters.  It
   doesn't affect formatted text (RTF), which word processors draw in
   TrueType fonts, and it is greyed out in raw mode.
-* **Plain text only:** pass only plain text, both ways -- no formatted
-  text, no pictures.  The icon then reads *BoxClip (text)*.  Handy as a
-  standing "paste as text" for a while.
+* **Plain text only:** anything with text in it passes as just its plain
+  text, both ways -- formatting and any pictures mixed in are dropped.  A
+  picture copied on its own, with no text, still passes.  The icon then
+  reads *BoxClip (text)*.  Handy as a standing "paste as text" for a while.
 * **Make clipboard plain text:** strip what is on the clipboard right now
   down to its text, once -- click it, then paste.  The nearest Windows 3.1
   gets to "Paste as text".  The settings stay as they are.

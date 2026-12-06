@@ -150,7 +150,9 @@ at the bottom of the screen as an icon labelled BoxClip; click it for:
   Limit to basic font characters   (on) plain text from the host only
                            uses characters Notepad's fonts show: curly
                            quotes, dashes etc. become " ' -- ...
-  Plain text only          only plain text both ways (icon: BoxClip (text))
+  Plain text only          text, with formatting or pictures, goes as
+                           plain text only, both ways; a picture on its
+                           own still passes (icon: BoxClip (text))
   Make clipboard plain text   strip the clipboard to its text once, then
                            paste -- Windows 3.1's "Paste as text"
   Copy files to host...    pick files; they go on the host clipboard.

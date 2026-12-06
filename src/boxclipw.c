@@ -85,7 +85,9 @@ static BOOL      g_basic = TRUE;        /* plain text: basic font characters */
 static UINT      g_cpnum;               /* its number, for the RTF header */
 static UINT      g_cf_rtf;              /* registered "Rich Text Format" */
 static unsigned  g_xlmode = XL_CONVERT; /* characters outside the code page */
-static BOOL      g_text_only;           /* plain text only, both ways */
+static BOOL      g_text_only;           /* plain text only, both ways (a
+                                           picture alone still passes) */
+static uint32_t  g_reported;            /* formats last offered to the host */
 static BOOL      g_show_icon = TRUE;
 static BOOL      g_own_real;            /* we own the clipboard with real data
                                            (Make clipboard plain text) */
@@ -366,6 +368,16 @@ static BOOL host_html_has_text(void)
 	return n != 0;
 }
 
+/* Plain text only: anything with text in it goes as just its text, while
+ * a picture with no text still passes. */
+static uint32_t text_only(uint32_t formats)
+{
+	if (!g_text_only) {
+		return formats;
+	}
+	return (formats & SHCL_FMT_UNICODETEXT) ? SHCL_FMT_UNICODETEXT : formats & SHCL_FMT_BITMAP;
+}
+
 /* Owns the Windows clipboard for what the host has (g_host_all), with
  * delayed rendering so nothing is transferred until someone pastes.  Also
  * called again when a setting changes, so the next paste follows it. */
@@ -374,7 +386,7 @@ static void offer_host(void)
 	uint32_t formats = g_host_all;
 
 	if (g_text_only) {
-		formats &= SHCL_FMT_UNICODETEXT;
+		formats = text_only(formats);
 	} else if ((formats & SHCL_FMT_HTML) && (formats & SHCL_FMT_BITMAP) &&
 	           !(g_cf_rtf && host_html_has_text())) {
 		/* With a picture on offer, only offer RTF too if the HTML has
@@ -435,9 +447,8 @@ static void report_windows_clipboard(void)
 	if (g_cf_rtf && IsClipboardFormatAvailable(g_cf_rtf)) {
 		formats |= SHCL_FMT_HTML;
 	}
-	if (g_text_only) {
-		formats &= SHCL_FMT_UNICODETEXT;
-	}
+	formats = text_only(formats);
+	g_reported = formats;
 	/* An empty report is fine: the host ignores it unless the guest owned
 	 * the host clipboard, in which case it correctly clears it. */
 	if (formats) {
@@ -671,7 +682,7 @@ static void answer_host_read(uint32_t fmt)
 	 * and rendering it would mean reading from the host while it waits
 	 * for us. */
 	if (g_text_only) {
-		fmt &= SHCL_FMT_UNICODETEXT;
+		fmt &= g_reported;
 	}
 	if ((GetClipboardOwner() != g_hwnd || g_own_real) && OpenClipboard(g_hwnd)) {
 		if (fmt & SHCL_FMT_UNICODETEXT) {
