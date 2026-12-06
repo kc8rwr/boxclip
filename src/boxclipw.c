@@ -889,7 +889,7 @@ static void build_menu(void)
 	AppendMenu(m, MF_STRING, IDM_PLAIN, "Make clipboard &plain text");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_SENDFILES, "Copy &files to host...");
-	AppendMenu(m, MF_STRING, IDM_SENDDIR, "Send &whole folder to host");
+	AppendMenu(m, MF_STRING, IDM_SENDDIR, "Copy &whole folder to host");
 	AppendMenu(m, MF_STRING, IDM_RECVFILES, "Paste host files &here...");
 	AppendMenu(m, MF_STRING, IDM_FILEDIR, "Files f&older...");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
@@ -1254,7 +1254,7 @@ static void choose_files(void)
 	}
 }
 
-/* "Send whole folder to host": everything in the files folder (or the
+/* "Copy whole folder to host": everything in the files folder (or the
  * last folder used), in one click.  Not for a drive's root, the Windows
  * folder or its SYSTEM folder. */
 static BOOL folder_blocked(const char *dir)
@@ -1283,9 +1283,9 @@ static void update_folder_item(void)
 
 	if (g_dest[0]) {
 		OemToAnsi(g_dest, dir);
-		sprintf(label, "Send &whole folder (%s) to host", dir);
+		sprintf(label, "Copy &whole folder (%s) to host", dir);
 	} else {
-		strcpy(label, "Send &whole folder to host");
+		strcpy(label, "Copy &whole folder to host");
 	}
 	ModifyMenu(m, IDM_SENDDIR, MF_BYCOMMAND | MF_STRING, IDM_SENDDIR, label);
 	EnableMenuItem(m, IDM_SENDDIR, MF_BYCOMMAND |

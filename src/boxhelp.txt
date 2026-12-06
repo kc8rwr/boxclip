@@ -66,7 +66,7 @@ To send files to the host:
 2. The icon reads BoxClip (files).
 3. Paste in the host's file manager.
 
-Send whole folder (named in the menu) puts everything in the files folder, or the last folder used, on the host clipboard in one click; then paste on the host. It is greyed out for a drive's root, the Windows folder and its SYSTEM folder. More than 32 items can't go at once: then it offers to send the folder itself.
+Copy whole folder (named in the menu) puts everything in the files folder, or the last folder used, on the host clipboard in one click; then paste on the host. It is greyed out for a drive's root, the Windows folder and its SYSTEM folder. More than 32 items can't go at once: then it offers to send the folder itself.
 
 To get files from the host:
 1. Copy files or a folder in the host's file manager.
