@@ -101,7 +101,7 @@ BOXCLIP /F *.TXT      put DOS files (or folders) on the host clipboard
 | `/P` | Paste: write the host clipboard to standard output |
 | `/F` | Files: save the files and folders copied on the host here |
 | `/L` | With `/F`: only list them |
-| `/O` | With `/F`: replace files that already exist |
+| `/O` | With `/F`: replace files that already exist without asking (otherwise BOXCLIP asks: replace, skip, replace all, or cancel) |
 | `/W` | Use the Windows clipboard instead of the host's (DOS box under Windows) |
 | `/C:nnn` | Use code page *nnn* instead of the active one |
 | `/X:mode` | Pasting: what to do with characters the code page lacks -- `CONVERT` (default), `STRIP` or `RAW` (see *Text conversion*) |
@@ -137,7 +137,10 @@ BOXCLIPW*.)
 Copy files or folders in the host's file manager, then run `BOXCLIP /F` in
 DOS: they are saved into the current directory, folders included, with
 the host's dates.  Long names get DOS 8.3 names (`Long File Name.txt`
-becomes `LONGFI~1.TXT`).  `BOXCLIP /F /L` lists what would be saved.
+becomes `LONGFI~1.TXT`).  If a file of the same name is already there,
+BOXCLIP asks: **R**eplace, **S**kip, replace **A**ll, or **C**ancel
+(`/O` replaces without asking).  `BOXCLIP /F /L` lists what would be
+saved.
 
 The other way, `BOXCLIP /F FILE1 FILE2 *.TXT DIR` offers DOS files and
 folders on the host clipboard; paste them in the host's file manager, then

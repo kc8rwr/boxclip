@@ -67,6 +67,7 @@ typedef struct {
 	uint8_t __far *data;
 
 	unsigned long files, dirs, skipped, failed;
+	int cancelled;                      /* "Cancel" at a replace question */
 	uint64_t bytes;
 	uint32_t data_ticks;                /* time spent moving file data */
 	uint32_t formats_seen;              /* last format report on the way */
@@ -89,6 +90,11 @@ static int stopped(volatile int *brk)
 }
 
 /* Prints " in 12.3 s (456 KB/s)" for a byte count and BIOS ticks. */
+static int halted(rx_t *x)
+{
+	return x->cancelled || stopped(x->brk);
+}
+
 static void print_rate(uint64_t bytes, uint32_t t)
 {
 	unsigned long tenths;
@@ -375,7 +381,7 @@ static int save_file(rx_t *x, const char *dospath, const uint8_t *info)
 	}
 	t0 = ticks();
 	for (;;) {
-		if (stopped(x->brk)) {
+		if (halted(x)) {
 			ok = 0;
 			break;
 		}
@@ -416,7 +422,7 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 	size_t plen = far_strlen(x->path), nlen = far_strlen(x->name);
 	int is_dir, fit, k;
 
-	if (stopped(x->brk)) {
+	if (halted(x)) {
 		return 0;
 	}
 	for (k = 0; k < SHCL_FSINFO_SIZE; k++) {
@@ -545,6 +551,7 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 		if (ask && x->confirm) {
 			ask = x->confirm(dospath);  /* 1 replace, 0 skip, -1 stop */
 			if (ask < 0) {
+				x->cancelled = 1;
 				x->path[plen] = '\0';
 				return 0;
 			}
@@ -568,7 +575,7 @@ static int do_item(rx_t *x, const char *dosdir, int depth)
 		x->bytes += info_size(info);
 	}
 	x->path[plen] = '\0';
-	return !(stopped(x->brk));
+	return !(halted(x));
 }
 
 /* Waits for the host's format report; returns the formats, or 0. */
@@ -630,7 +637,7 @@ static int32_t start_transfer(rx_t *x)
 	}
 	start = ticks();
 	while (ticks() - start < TICKS_WAIT) {
-		if (stopped(x->brk)) {
+		if (halted(x)) {
 			return VERR_CANCELLED;
 		}
 		if (shcl_peek(x->s, &msg, &cparms) < 0) {
@@ -788,8 +795,8 @@ int files_receive_on(shcl_t *s, const vbfiles_opts_t *o)
 	}
 
 done:
-	shcltx_reply_status(x.s, x.ctx, stopped(x.brk) ? SHCL_TX_CANCELED : SHCL_TX_COMPLETED, 0);
-	if (stopped(x.brk)) {
+	shcltx_reply_status(x.s, x.ctx, halted(&x) ? SHCL_TX_CANCELED : SHCL_TX_COMPLETED, 0);
+	if (halted(&x)) {
 		vbf_print(VBF_ERR, "BOXCLIP: stopped\n");
 		result = FILES_ERROR;
 	} else if (x.list_only) {

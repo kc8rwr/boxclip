@@ -79,7 +79,7 @@ static void usage(void)
 		"  BOXCLIP /F /L         List the files copied on the host\n"
 		"  BOXCLIP /F files...   Put DOS files/folders on the host clipboard\n"
 		"\n"
-		"  /O      With /F: replace existing files\n"
+		"  /O      With /F: replace existing files without asking\n"
 		"  /W      Use the Windows clipboard instead of the host's (DOS box)\n"
 		"  /C:nnn  Use code page nnn instead of the active one\n"
 		"  /X:mode Pasting, characters the code page lacks: CONVERT to look-alikes\n"
@@ -760,6 +760,47 @@ static int do_copy(void)
 	return status;
 }
 
+/* /F without /O: a file that is already there.  Asks on the screen and
+ * reads the keyboard through the BIOS, so it works with output redirected.
+ * Returns 1 replace, 0 skip, -1 stop. */
+static int g_replace_all;
+
+static int confirm_replace(const char *dospath)
+{
+	int c;
+
+	if (g_replace_all) {
+		return 1;
+	}
+	fprintf(stderr, "%s already exists.  Replace it?  "
+	        "(R)eplace, (S)kip, replace (A)ll, (C)ancel: ", dospath);
+	while (_bios_keybrd(_KEYBRD_READY)) {
+		_bios_keybrd(_KEYBRD_READ);     /* keys pressed before the question */
+	}
+	for (;;) {
+		c = toupper(_bios_keybrd(_KEYBRD_READ) & 0xFF);
+		switch (c) {
+		case 'Y':
+		case 'R':
+			fputs("Replace\n", stderr);
+			return 1;
+		case 'A':
+			fputs("All\n", stderr);
+			g_replace_all = 1;
+			return 1;
+		case 'N':
+		case 'S':
+			fputs("Skip\n", stderr);
+			return 0;
+		case 'C':
+		case 27:
+		case 3:
+			fputs("Cancel\n", stderr);
+			return -1;
+		}
+	}
+}
+
 /* ------------------------------------------------------------------- main */
 
 int main(int argc, char **argv)
@@ -848,6 +889,7 @@ int main(int argc, char **argv)
 		o.cp = g_cp;
 		o.list_only = list;
 		o.overwrite = overwrite;
+		o.confirm = confirm_replace;
 		o.quiet = g_quiet;
 		o.brk = &g_break;
 		o.verbose = verbose;

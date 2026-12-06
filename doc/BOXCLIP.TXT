@@ -50,7 +50,7 @@ USAGE
   BOXCLIP /F /L         List the files copied on the host
   BOXCLIP /F files...   Put DOS files/folders on the host clipboard
 
-  /O      With /F: replace existing files
+  /O      With /F: replace existing files without asking
   /W      Use the Windows clipboard instead of the host's (DOS box)
   /C:nnn  Use code page nnn instead of the active one
   /X:mode Pasting, characters the code page lacks: CONVERT (default),

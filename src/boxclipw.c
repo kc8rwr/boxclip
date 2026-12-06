@@ -1509,6 +1509,9 @@ static int confirm_replace(const char *dospath)
 	sprintf(msg, "%s already exists.\n\nReplace it?", path);
 	r = MessageBox(g_progress ? g_progress : g_hwnd, msg, APP_TITLE,
 	               MB_YESNOCANCEL | MB_ICONQUESTION);
+	if (r == IDCANCEL) {
+		g_files_cancel = 1;             /* reported as "Stopped." */
+	}
 	return r == IDYES ? 1 : r == IDNO ? 0 : -1;
 }
 
