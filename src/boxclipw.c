@@ -866,17 +866,18 @@ static void update_menu(void)
 static void build_menu(void)
 {
 	HMENU m = GetSystemMenu(g_hwnd, FALSE);
+	int i;
 
-	DeleteMenu(m, SC_RESTORE, MF_BYCOMMAND);
-	DeleteMenu(m, SC_SIZE, MF_BYCOMMAND);
-	DeleteMenu(m, SC_MINIMIZE, MF_BYCOMMAND);
-	DeleteMenu(m, SC_MAXIMIZE, MF_BYCOMMAND);
-	DeleteMenu(m, SC_MOVE, MF_BYCOMMAND);   /* the icon can still be dragged */
-	DeleteMenu(m, SC_TASKLIST, MF_BYCOMMAND);
-	DeleteMenu(m, SC_CLOSE, MF_BYCOMMAND);  /* back at the bottom, renamed */
-	while (GetMenuItemCount(m) > 0 && GetMenuItemID(m, 0) == 0) {
-		DeleteMenu(m, 0, MF_BYPOSITION);    /* separators left at the top */
+	/* Of the standard items only Move stays: clicking an icon starts a
+	 * Move, and Windows shows the menu when the mouse didn't move -- with
+	 * no Move, a click does nothing.  Close comes back at the bottom,
+	 * renamed. */
+	for (i = GetMenuItemCount(m) - 1; i >= 0; i--) {
+		if (GetMenuItemID(m, i) != SC_MOVE) {
+			DeleteMenu(m, i, MF_BYPOSITION);
+		}
 	}
+	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING | MF_GRAYED, 0, "Host characters not in the code page:");
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_CONVERT, "   &Convert to look-alikes");
 	AppendMenu(m, MF_STRING, IDM_CONVERT + 0x10 * XL_STRIP, "   &Strip them");
