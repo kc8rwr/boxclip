@@ -163,6 +163,10 @@ at the bottom of the screen as an icon labelled BoxClip; click it for:
                            folder you pick; New Folder... makes one.
                            For a single folder, untick Keep parent
                            folder to save just what's inside it.
+  Send whole folder        everything in the files folder (or the last
+                           folder used; the menu names it) to the host
+                           in one click; not for C:\, the Windows folder
+                           or SYSTEM
   Files folder...          the folder both file dialogs start in (the
                            installer's choice, default C:\CLIPBRD);
                            within a session they start in the last

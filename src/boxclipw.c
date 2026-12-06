@@ -102,6 +102,7 @@ static BOOL      g_own_real;            /* we own the clipboard with real data
 #define IDM_RECVFILES   0x0190
 #define IDM_FILEDIR     0x01A0
 #define IDM_HELP        0x01B0
+#define IDM_SENDDIR     0x01C0
 
 /* File transfers (vbfiles.c). */
 static const uint16_t *g_cp_oem;        /* DOS code page, for file names */
@@ -888,6 +889,7 @@ static void build_menu(void)
 	AppendMenu(m, MF_STRING, IDM_PLAIN, "Make clipboard &plain text");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
 	AppendMenu(m, MF_STRING, IDM_SENDFILES, "Copy &files to host...");
+	AppendMenu(m, MF_STRING, IDM_SENDDIR, "Send &whole folder to host");
 	AppendMenu(m, MF_STRING, IDM_RECVFILES, "Paste host files &here...");
 	AppendMenu(m, MF_STRING, IDM_FILEDIR, "Files f&older...");
 	AppendMenu(m, MF_SEPARATOR, 0, NULL);
@@ -1250,6 +1252,83 @@ static void choose_files(void)
 	if (n) {
 		offer_files(names, n);
 	}
+}
+
+/* "Send whole folder to host": everything in the files folder (or the
+ * last folder used), in one click.  Not for a drive's root, the Windows
+ * folder or its SYSTEM folder. */
+static BOOL folder_blocked(const char *dir)
+{
+	char win[80];
+	size_t n = strlen(dir);
+
+	if (!n || (n <= 3 && dir[1] == ':')) {
+		return TRUE;                    /* none, or C:\ */
+	}
+	GetWindowsDirectory(win, sizeof(win));
+	AnsiToOem(win, win);
+	if (!stricmp(dir, win)) {
+		return TRUE;
+	}
+	GetSystemDirectory(win, sizeof(win));
+	AnsiToOem(win, win);
+	return !stricmp(dir, win);
+}
+
+/* The menu item names the folder, and is greyed out where it may not go. */
+static void update_folder_item(void)
+{
+	HMENU m = GetSystemMenu(g_hwnd, FALSE);
+	char label[100], dir[80];
+
+	if (g_dest[0]) {
+		OemToAnsi(g_dest, dir);
+		sprintf(label, "Send &whole folder (%s) to host", dir);
+	} else {
+		strcpy(label, "Send &whole folder to host");
+	}
+	ModifyMenu(m, IDM_SENDDIR, MF_BYCOMMAND | MF_STRING, IDM_SENDDIR, label);
+	EnableMenuItem(m, IDM_SENDDIR, MF_BYCOMMAND |
+	               (folder_blocked(g_dest) || g_files_busy ? MF_GRAYED : MF_ENABLED));
+}
+
+static void send_folder(void)
+{
+	struct find_t f;
+	char spec[90], dir[80], msg[200];
+	char *names[1];
+	int n = 0;
+
+	if (folder_blocked(g_dest)) {
+		return;
+	}
+	sprintf(spec, "%s\\*.*", g_dest);
+	if (_dos_findfirst(spec, _A_NORMAL | _A_RDONLY | _A_ARCH | _A_SUBDIR, &f) == 0) {
+		do {
+			if (strcmp(f.name, ".") && strcmp(f.name, "..")) {
+				n++;
+			}
+		} while (_dos_findnext(&f) == 0);
+	}
+	OemToAnsi(g_dest, dir);
+	if (n == 0) {
+		sprintf(msg, "%s is empty: there is nothing to send.", dir);
+		MessageBox(g_hwnd, msg, APP_TITLE, MB_OK | MB_ICONINFORMATION);
+		return;
+	}
+	if (n > 32) {
+		/* The host takes at most 32 items at the top; the folder itself is one. */
+		sprintf(msg, "%s holds %d items, but at most 32 can be sent at once.\n\n"
+		        "Send the folder itself, with everything in it, instead?", dir, n);
+		if (MessageBox(g_hwnd, msg, APP_TITLE, MB_OKCANCEL | MB_ICONQUESTION) != IDOK) {
+			return;
+		}
+		strcpy(spec, dir);
+	} else {
+		sprintf(spec, "%s\\*.*", dir);
+	}
+	names[0] = spec;
+	offer_files(names, 1);
 }
 
 /* ------------------------------------------------- files from the host */
@@ -1865,6 +1944,11 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		case IDM_STATUS:
 			PostMessage(hwnd, WM_BOXCLIP_STATUS, 0, 0);
 			return 0;
+		case IDM_SENDDIR:
+			if (!g_files_busy) {
+				send_folder();
+			}
+			return 0;
 		case IDM_SENDFILES:
 			if (!g_files_busy) {
 				choose_files();
@@ -1884,6 +1968,9 @@ LRESULT FAR PASCAL __export AgentWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 		}
 		break;
 
+	case WM_INITMENU:
+		update_folder_item();
+		break;
 	case WM_DROPFILES:
 		if (g_files_busy) {
 			DragFinish((HDROP)wp);

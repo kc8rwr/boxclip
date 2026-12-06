@@ -310,6 +310,11 @@ for its menu:
   folder you picked -- handy when you put files in a folder on the host
   only to copy them in one go.  The copy has a progress window
   with Cancel, and existing files are only replaced if you say so.
+* **Send whole folder (C:\CLIPBRD) to host:** puts everything in the files
+  folder (or the last folder used, as named in the menu) on the host
+  clipboard in one click.  Greyed out for a drive's root, the Windows
+  folder and its SYSTEM folder.  More than 32 items can't go at once;
+  then it offers to send the folder itself instead.
 * **Files folder...:** the folder both file dialogs start in, saved in
   `WIN.INI`.  It is created again if it goes missing; **New Folder...**
   makes a new one.
