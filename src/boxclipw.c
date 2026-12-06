@@ -831,7 +831,7 @@ static void on_timer(void)
 
 static void show_title(void)
 {
-	SetWindowText(g_hwnd, g_tx ? "BOXCLIP (files)" : g_text_only ? "BOXCLIP (text)" : "BOXCLIP");
+	SetWindowText(g_hwnd, g_tx ? "BoxClip (files)" : g_text_only ? "BoxClip (text)" : "BoxClip");
 }
 
 static void update_menu(void)
@@ -1106,7 +1106,7 @@ static void offer_files(char **names, int n)
 	g_host_formats = g_host_all = 0;
 	g_host_raw = 0;                     /* the host clipboard is ours now */
 	if (g_show_icon) {
-		show_title();                   /* "BOXCLIP (files)" until replaced */
+		show_title();                   /* "BoxClip (files)" until replaced */
 	}
 }
 
@@ -1962,7 +1962,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	}
 	if (g_show_icon) {
 		/* Lives as an icon; clicking it opens the settings menu. */
-		if (!CreateWindow(CLASS_NAME, "BOXCLIP", WS_OVERLAPPEDWINDOW,
+		if (!CreateWindow(CLASS_NAME, "BoxClip", WS_OVERLAPPEDWINDOW,
 		                  CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, 0, 0, inst, NULL)) {
 			return 1;
 		}

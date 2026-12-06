@@ -144,18 +144,18 @@ only; copy a picture on its own to paste it.  Plain text is always
 offered as well.  Write 3.1 pastes plain text.
 
 Start it from the load= line in WIN.INI (or the StartUp group).  It sits
-at the bottom of the screen as an icon labelled BOXCLIP; click it for:
+at the bottom of the screen as an icon labelled BoxClip; click it for:
 
   Host characters not in the code page: Convert / Strip / Raw UTF-8
   Limit to basic font characters   (on) plain text from the host only
                            uses characters Notepad's fonts show: curly
                            quotes, dashes etc. become " ' -- ...
-  Plain text only          only plain text both ways (icon: BOXCLIP (text))
+  Plain text only          only plain text both ways (icon: BoxClip (text))
   Make clipboard plain text   strip the clipboard to its text once, then
                            paste -- Windows 3.1's "Paste as text"
   Copy files to host...    pick files; they go on the host clipboard.
                            Or drop files/folders from File Manager on
-                           the icon (it then reads BOXCLIP (files)).
+                           the icon (it then reads BoxClip (files)).
   Paste host files here... shows the host's files (names, sizes, the DOS
                            names they'll get) and saves them into a
                            folder you pick; New Folder... makes one.

@@ -285,7 +285,7 @@ for its menu:
   doesn't affect formatted text (RTF), which word processors draw in
   TrueType fonts, and it is greyed out in raw mode.
 * **Plain text only:** pass only plain text, both ways -- no formatted
-  text, no pictures.  The icon then reads *BOXCLIP (text)*.  Handy as a
+  text, no pictures.  The icon then reads *BoxClip (text)*.  Handy as a
   standing "paste as text" for a while.
 * **Make clipboard plain text:** strip what is on the clipboard right now
   down to its text, once -- click it, then paste.  The nearest Windows 3.1
@@ -293,7 +293,7 @@ for its menu:
 * **Copy files to host...:** pick files in the standard Open dialog (several
   at once with Ctrl or Shift); they go on the host clipboard, to paste in
   the host's file manager.  Faster still: **drag files or folders from File
-  Manager and drop them on the BOXCLIP icon.**  The icon reads *BOXCLIP
+  Manager and drop them on the BOXCLIP icon.**  The icon reads *BoxClip
   (files)* while they are on offer, until something else is copied.
 * **Paste host files here...:** shows what was copied on the host -- each
   item's name and size, folders with how many files they hold, and the
