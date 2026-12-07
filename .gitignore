@@ -1,10 +1,26 @@
+# Open Watcom build output (wmake clean removes these)
 *.obj
 *.wob
-*.err
-*.exe
-*.map
-*.zip
 *.tob
 *.res
-boxclip.img
+*.err
+*.map
+*.lk1
+*.exe
 *.o
+
+# Release files: they go on the GitHub releases page, not in git
+*.zip
+boxclip.img
+
+# Native test builds (gcc tests/test_translit.c ... makes a.out)
+a.out
+__pycache__/
+*.pyc
+
+# Editor leftovers
+*~
+\#*\#
+.#*
+*.bak
+*.swp

@@ -120,4 +120,4 @@ boxclip.img: install.exe doc/BOXCLIP.TXT doc/FILE_ID.DIZ COPYING
 
 clean: .SYMBOLIC
 	rm -f *.obj *.wob *.tob *.res boxclip.exe boxclipw.exe boxpaste.exe &
-		install.exe inststub.exe mkinst.exe boxclip.img *.err *.map
+		install.exe inststub.exe mkinst.exe boxclip.img *.err *.map *.lk1 *.o
