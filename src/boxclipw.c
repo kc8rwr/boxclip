@@ -56,7 +56,7 @@
 
 #define APP_NAME        "BOXCLIPW"
 #define APP_TITLE       "BOXCLIP clipboard agent"
-#define APP_VERSION     "1.6"
+#define APP_VERSION     "1.7"
 #define CLASS_NAME      "BoxClipAgent"
 
 #define TIMER_ID        1

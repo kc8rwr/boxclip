@@ -38,7 +38,7 @@
 #define stderr stdout
 #endif
 
-#define BOXPASTE_VERSION "1.6"
+#define BOXPASTE_VERSION "1.7"
 
 #define DEFAULT_BUF_KB  8
 #define MAX_BUF_KB      48

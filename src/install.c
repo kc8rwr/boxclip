@@ -52,7 +52,7 @@
 #include <string.h>
 #include "tui.h"
 
-#define VERSION "1.6"
+#define VERSION "1.7"
 
 #define MAX_PATH    80
 #define MAX_LINES   600
