@@ -3,7 +3,7 @@
 *.err
 *.exe
 *.map
-boxclip*.zip
+*.zip
 *.tob
 *.res
 boxclip.img
